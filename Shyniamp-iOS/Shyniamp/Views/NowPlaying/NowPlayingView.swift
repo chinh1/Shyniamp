@@ -38,6 +38,7 @@ struct NowPlayingView: View {
     @State private var lastLyricsTrackKey = ""
 
     private var isDark: Bool { colorScheme == .dark }
+    private var preset: AppThemePreset { ShyniTheme.activePreset }
     private var colors: NpColors { NpColors(isLight: !isDark) }
     private var gradStops: (Color, Color, Color) {
         ArtworkPalette.chromeColors(from: artBase, dark: isDark)
@@ -47,24 +48,83 @@ struct NowPlayingView: View {
         VisualizerMode(rawValue: prefs.vizMode) ?? .bars
     }
 
-    var body: some View {
-        ZStack {
-            // Dynamic 3-stop gradient backdrop
+    @ViewBuilder
+    private var nowPlayingBackdrop: some View {
+        switch preset {
+        case .shyniamp:
+            // Classic Shyniamp full 3-stop album-art adaptive gradient
             LinearGradient(
                 colors: [gradStops.0, gradStops.1, gradStops.2],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.45), value: artBase)
-
-            // Subtle ambient top-to-bottom depth veil
+        case .apple:
+            // Apple Music: soft atmospheric tint with crimson ambient top glow
+            ZStack {
+                ShyniTheme.bg
+                LinearGradient(
+                    colors: [ShyniTheme.accent.opacity(isDark ? 0.36 : 0.22), gradStops.1.opacity(isDark ? 0.45 : 0.25), ShyniTheme.bg],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        case .spotify:
+            // Iconic Spotify: album tint fading smoothly into signature deep charcoal #121212 (or crisp white)
+            ZStack {
+                ShyniTheme.bg
+                LinearGradient(
+                    colors: [gradStops.0.opacity(isDark ? 0.92 : 0.65), ShyniTheme.bg.opacity(0.95), ShyniTheme.bg],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.62)
+                )
+                RadialGradient(
+                    colors: [ShyniTheme.accent.opacity(isDark ? 0.14 : 0.08), .clear],
+                    center: .bottom,
+                    startRadius: 20,
+                    endRadius: 360
+                )
+            }
+        case .tidal:
+            // Tidal HiFi: razor-sharp OLED black/white with subtle electric cyan top aura
+            ZStack {
+                ShyniTheme.bg
+                RadialGradient(
+                    colors: [ShyniTheme.accent.opacity(isDark ? 0.24 : 0.16), .clear],
+                    center: .top,
+                    startRadius: 10,
+                    endRadius: 420
+                )
+            }
+        case .youtube:
+            // YouTube Music: deep clean stage with vivid red top vignette
+            ZStack {
+                ShyniTheme.bg
+                LinearGradient(
+                    colors: [ShyniTheme.accent.opacity(isDark ? 0.32 : 0.18), ShyniTheme.bg.opacity(0.96), ShyniTheme.bg],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.55)
+                )
+            }
+        case .midnight:
+            // Midnight Purple: twilight indigo -> electric violet nebula
             LinearGradient(
-                colors: [.black.opacity(isDark ? 0.08 : 0.0), .black.opacity(isDark ? 0.25 : 0.04)],
-                startPoint: .top,
-                endPoint: .bottom
+                colors: [
+                    Color(hex: isDark ? 0x2E1A5E : 0xEDE5FF),
+                    Color(hex: isDark ? 0x160D30 : 0xF5F0FF),
+                    ShyniTheme.bg
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
             )
-            .ignoresSafeArea()
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            nowPlayingBackdrop
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.4), value: artBase)
+                .animation(.easeInOut(duration: 0.3), value: prefs.themePreset)
 
             if let item = playback.currentItem {
                 ScrollViewReader { proxy in
@@ -103,15 +163,19 @@ struct NowPlayingView: View {
                                         .lineLimit(1)
                                 }
 
-                                // Format / Quality Badge row
+                                // Format / Quality Badge row (theme-accented!)
                                 HStack(spacing: 6) {
                                     if !playback.activeCodecLabel.isEmpty {
                                         Text(playback.activeCodecLabel)
                                             .font(.system(size: 10.5, weight: .bold))
-                                            .foregroundStyle(colors.meta)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(colors.pillBg, in: RoundedRectangle(cornerRadius: 4))
+                                            .foregroundStyle(ShyniTheme.accent)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2.5)
+                                            .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 5)
+                                                    .strokeBorder(ShyniTheme.accent.opacity(0.45), lineWidth: 0.75)
+                                            )
                                     }
                                     if !playback.activeRateLabel.isEmpty {
                                         Text(playback.activeRateLabel)
@@ -119,7 +183,7 @@ struct NowPlayingView: View {
                                             .foregroundStyle(colors.meta)
                                     }
                                     if item.isDownloaded {
-                                        Image(systemName: "arrow.down.circle")
+                                        Image(systemName: "arrow.down.circle.fill")
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundStyle(ShyniTheme.accent)
                                     }
@@ -198,16 +262,16 @@ struct NowPlayingView: View {
                                 } label: {
                                     ZStack {
                                         Circle()
-                                            .fill(colors.title.opacity(isDark ? 0.96 : 0.92))
-                                            .frame(width: 68, height: 68)
-                                            .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+                                            .fill(ShyniTheme.accent)
+                                            .frame(width: 70, height: 70)
+                                            .shadow(color: ShyniTheme.accent.opacity(0.45), radius: 14, y: 6)
                                         if playback.isBuffering {
                                             SpinnerRingView(color: ShyniTheme.accent, lineWidth: 3.5)
-                                                .frame(width: 78, height: 78)
+                                                .frame(width: 82, height: 82)
                                         }
                                         Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                                            .font(.system(size: 28, weight: .semibold))
-                                            .foregroundStyle(gradStops.1)
+                                            .font(.system(size: 28, weight: .bold))
+                                            .foregroundStyle(ShyniTheme.onAccent)
                                             .offset(x: playback.isPlaying ? 0 : 2)
                                     }
                                 }
@@ -532,12 +596,17 @@ struct NowPlayingView: View {
 
     private func actionIcon(symbol: String, active: Bool, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: active ? .bold : .medium))
-                .foregroundStyle(active ? ShyniTheme.accent : colors.btnOffText)
-                .opacity(disabled ? 0.35 : 1.0)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: active ? .bold : .medium))
+                    .foregroundStyle(active ? ShyniTheme.accent : colors.btnOffText)
+                Circle()
+                    .fill(active ? ShyniTheme.accent : .clear)
+                    .frame(width: 4.5, height: 4.5)
+            }
+            .opacity(disabled ? 0.35 : 1.0)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
         }
         .disabled(disabled)
         .buttonStyle(.plain)
@@ -582,10 +651,10 @@ private struct DualSeekBar: View {
                         .fill(ShyniTheme.accent)
                         .frame(width: max(0, w * progress), height: 5)
                     Circle()
-                        .fill(colors.title)
-                        .frame(width: 14, height: 14)
-                        .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
-                        .offset(x: max(0, min(w - 14, w * progress - 7)))
+                        .fill(ShyniTheme.accent)
+                        .frame(width: 15, height: 15)
+                        .shadow(color: ShyniTheme.accent.opacity(0.45), radius: 5, y: 1)
+                        .offset(x: max(0, min(w - 15, w * progress - 7.5)))
                 }
             }
             .frame(height: h)

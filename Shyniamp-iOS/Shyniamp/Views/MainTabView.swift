@@ -181,7 +181,7 @@ private struct SleekTabBar: View {
                                 .font(.system(size: 10, weight: selected == tab ? .semibold : .regular))
                                 .lineLimit(1)
                         }
-                        .foregroundStyle(selected == tab ? ShyniTheme.text : ShyniTheme.tabInactive)
+                        .foregroundStyle(selected == tab ? ShyniTheme.accent : ShyniTheme.tabInactive)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 9)
                         .padding(.bottom, 6)
@@ -215,8 +215,11 @@ private struct FloatingMiniPlayer: View {
     }
 
     private var tintColor: Color {
-        let cols = ArtworkPalette.chromeColors(from: artBase, dark: colorScheme == .dark)
-        return cols.2.opacity(0.72)
+        if ShyniTheme.activePreset == .shyniamp {
+            let cols = ArtworkPalette.chromeColors(from: artBase, dark: colorScheme == .dark)
+            return cols.2.opacity(0.72)
+        }
+        return ShyniTheme.card.opacity(0.86)
     }
 
     var body: some View {

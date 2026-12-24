@@ -501,29 +501,47 @@ final class PlaybackManager {
             return
         }
 
-        // Online streaming via AVPlayer
+        // Online streaming: use cache-backed URLSession -> AVAudioEngine (zero AVURLAsset Range/extension failures,
+        // plus live 9-band EQ & 40-band FFT even on online tracks!). Falls back to local AVPlayer if codec needs it.
         isUsingLocalEngine = false
         trackStartBitrate = PrefsStore.shared.bitrateKbps
         loadTask = Task {
             do {
                 let ref = LibRef.from(lib: item.lib, originKey: item.originKey)
+                let cacheKey = Self.streamCacheKey(item: item, bitrate: self.trackStartBitrate)
+                let cachedURL = Self.findCachedStream(key: cacheKey)
+
+                if let cachedURL {
+                    if Task.isCancelled { return }
+                    await MainActor.run {
+                        self.playDownloadedOrCached(url: cachedURL, item: item, seekMs: seekMs, autoPlay: autoPlay)
+                    }
+                    // Also resolve metadata/session asynchronously for scrobble reporting
+                    if let resolved = try? await ShyniApi.shared.resolveStream(ref: ref, itemId: item.itemId, startMs: 0, bitrateOverride: self.trackStartBitrate) {
+                        await MainActor.run {
+                            if self.currentItem?.uid == item.uid {
+                                self.resolvedStream = resolved
+                                self.reportTrackStarted()
+                            }
+                        }
+                    }
+                    return
+                }
+
+                // Fetch format info in parallel for extension hint + quality badge
+                async let formatTask = ShyniApi.shared.fetchMediaFormat(ref: ref, itemId: item.itemId)
+
                 let resolved = try await ShyniApi.shared.resolveStream(
                     ref: ref,
                     itemId: item.itemId,
-                    startMs: seekMs,
+                    startMs: 0,
                     bitrateOverride: self.trackStartBitrate
                 )
                 let headers = try await ShyniApi.shared.streamHeaders(for: ref)
                 if Task.isCancelled { return }
 
-                await MainActor.run {
-                    self.resolvedStream = resolved
-                    self.startAVPlayer(urlString: resolved.url, headers: headers, seekMs: seekMs, autoPlay: autoPlay, item: item)
-                }
-
-                // Fetch exact media format metadata asynchronously
-                if let parts = await ShyniApi.shared.fetchMediaFormat(ref: ref, itemId: item.itemId),
-                   !Task.isCancelled {
+                let parts = await formatTask
+                if let parts, !Task.isCancelled {
                     await MainActor.run {
                         if self.currentItem?.uid == item.uid {
                             if parts.durationMs > 0 && self.durationMs == 0 {
@@ -533,8 +551,63 @@ final class PlaybackManager {
                         }
                     }
                 }
-            } catch {
+
+                await MainActor.run {
+                    self.resolvedStream = resolved
+                }
+
+                guard let streamURL = URL(string: resolved.url) else {
+                    throw ApiException("스트림 주소가 올바르지 않습니다.")
+                }
+
+                var req = URLRequest(url: streamURL)
+                req.timeoutInterval = 45
+                headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+
+                let (tmpURL, resp) = try await ShyniApi.shared.streamDownloadSession().download(for: req)
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: tmpURL)
+                    return
+                }
+                guard let http = resp as? HTTPURLResponse else {
+                    try? FileManager.default.removeItem(at: tmpURL)
+                    throw ApiException("스트림 응답이 올바르지 않습니다.")
+                }
+                guard (200..<300).contains(http.statusCode) else {
+                    let bodyPreview = (try? Data(contentsOf: tmpURL)).flatMap { String(data: $0.prefix(240), encoding: .utf8) } ?? ""
+                    try? FileManager.default.removeItem(at: tmpURL)
+                    CrashLog.record("Stream HTTP \(http.statusCode)", detail: "\(streamURL.path)\n\(bodyPreview)")
+                    throw ApiException("스트림 요청 실패 (HTTP \(http.statusCode))", statusCode: http.statusCode)
+                }
+
+                let ext = Self.streamExtension(
+                    response: http,
+                    fallbackCodec: self.trackStartBitrate > 0 ? "MP3" : (parts?.codec ?? item.codec)
+                )
+                let destURL = Self.streamCacheDir().appendingPathComponent("\(cacheKey).\(ext)")
+                try? FileManager.default.removeItem(at: destURL)
+                try FileManager.default.moveItem(at: tmpURL, to: destURL)
+
+                let fileSize = (try? FileManager.default.attributesOfItem(atPath: destURL.path)[.size] as? Int64) ?? 0
+                if fileSize < 256 {
+                    try? FileManager.default.removeItem(at: destURL)
+                    CrashLog.record("Stream empty file", detail: "\(streamURL.path) size=\(fileSize) type=\(http.value(forHTTPHeaderField: "Content-Type") ?? "-")")
+                    throw ApiException("오디오 데이터가 비어 있습니다.")
+                }
+
+                Self.pruneStreamCache()
                 if Task.isCancelled { return }
+
+                await MainActor.run {
+                    if self.currentItem?.uid == item.uid {
+                        self.playDownloadedOrCached(url: destURL, item: item, seekMs: seekMs, autoPlay: autoPlay)
+                        self.reportTrackStarted()
+                    }
+                }
+            } catch {
+                if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled { return }
+                let ns = error as NSError
+                CrashLog.record("Playback error", detail: "\(ns.domain) (\(ns.code)): \(ns.localizedDescription)")
                 await MainActor.run {
                     self.isBuffering = false
                     self.isPlaying = false
@@ -544,6 +617,118 @@ final class PlaybackManager {
                         self.scheduleNetworkResume()
                     }
                 }
+            }
+        }
+    }
+
+    private func playDownloadedOrCached(url: URL, item: QueueItem, seekMs: Int64, autoPlay: Bool) {
+        // Primary: AVAudioEngine (supports FLAC/ALAC/MP3/AAC/WAV + live 9-band EQ + live 40-band FFT!)
+        do {
+            let file = try AVAudioFile(forReading: url)
+            localFile = file
+            localSampleRate = file.processingFormat.sampleRate
+            isUsingLocalEngine = true
+            let fileDurMs = Int64((Double(file.length) / max(1, file.processingFormat.sampleRate)) * 1000.0)
+            if fileDurMs > 0 { durationMs = fileDurMs }
+
+            let spec = AudioFileFormatProbe.probe(url: url)
+            let fp = FormatParts(
+                codec: spec.codec ?? item.codec,
+                rateHz: spec.rateHz ?? item.sampleRateHz,
+                bits: spec.bits ?? item.bitDepth,
+                bitrateKbps: self.trackStartBitrate > 0 ? self.trackStartBitrate : (spec.bitrateKbps ?? item.bitrateKbps),
+                durationMs: durationMs
+            )
+            updateFormatLabels(for: item, formatParts: fp)
+
+            try? AVAudioSession.sharedInstance().setActive(true)
+            applyEq()
+            if !audioEngine.isRunning {
+                try audioEngine.start()
+            }
+            scheduleLocalPlayback(file: file, fromMs: seekMs, autoPlay: autoPlay)
+            isBuffering = false
+            bufferStartedAt = nil
+            isPlaying = autoPlay
+            networkResumeAttempts = 0
+            firstNetworkErrorAt = nil
+            updateNowPlayingInfo()
+            saveState()
+
+            if PrefsStore.shared.deviceWaveformEnabled && activeWaveform == nil {
+                DeviceWaveformStore.shared.analyzeLocalFile(url: url, originKey: item.originKey, lib: item.lib, itemId: item.itemId) { [weak self] _ in
+                    guard let self, self.currentItem?.uid == item.uid else { return }
+                    self.activeWaveform = DeviceWaveformStore.shared.displayLevels(
+                        originKey: item.originKey, lib: item.lib, itemId: item.itemId,
+                        exponent: PrefsStore.shared.waveformExponent
+                    )
+                }
+            }
+        } catch {
+            // Fallback: local file AVPlayer (for exotic codecs AVAudioFile can't open)
+            isUsingLocalEngine = false
+            startAVPlayer(urlString: url.absoluteString, headers: [:], seekMs: seekMs, autoPlay: autoPlay, item: item)
+        }
+    }
+
+    // MARK: Stream Cache Helpers (250 MB LRU)
+
+    private static func streamCacheDir() -> URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let dir = caches.appendingPathComponent("stream_cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func streamCacheKey(item: QueueItem, bitrate: Int) -> String {
+        "\(PrefsStore.shared.serverKey)_\(item.originKey)_\(item.lib)_\(item.itemId)_br\(bitrate)"
+    }
+
+    private static func findCachedStream(key: String) -> URL? {
+        let dir = streamCacheDir()
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return nil }
+        return files.first { url in
+            url.lastPathComponent.hasPrefix(key + ".") &&
+            ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 1024
+        }
+    }
+
+    private static func streamExtension(response: HTTPURLResponse, fallbackCodec: String?) -> String {
+        if let cd = response.value(forHTTPHeaderField: "Content-Disposition"),
+           let r = cd.range(of: #"filename="?([^";]+)"?"#, options: .regularExpression) {
+            let ext = URL(fileURLWithPath: String(cd[r])).pathExtension.lowercased()
+            if !ext.isEmpty && ext.count <= 5 { return ext }
+        }
+        let ct = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        if ct.contains("mpeg") || ct.contains("mp3") { return "mp3" }
+        if ct.contains("flac") { return "flac" }
+        if ct.contains("mp4") || ct.contains("m4a") || ct.contains("aac") { return "m4a" }
+        if ct.contains("wav") { return "wav" }
+        if ct.contains("ogg") || ct.contains("opus") { return "ogg" }
+        let guessed = AudioFileFormatProbe.extFor(codec: fallbackCodec)
+        return guessed == "audio" ? "mp3" : guessed
+    }
+
+    private static func pruneStreamCache() {
+        let maxBytes: Int64 = 250 * 1024 * 1024
+        DispatchQueue.global(qos: .background).async {
+            let fm = FileManager.default
+            let dir = streamCacheDir()
+            guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
+            var total: Int64 = 0
+            var entries: [(URL, Int64, Date)] = []
+            for f in files {
+                if let vals = try? f.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) {
+                    let s = Int64(vals.fileSize ?? 0)
+                    total += s
+                    entries.append((f, s, vals.contentModificationDate ?? .distantPast))
+                }
+            }
+            guard total > maxBytes else { return }
+            for (url, size, _) in entries.sorted(by: { $0.2 < $1.2 }) {
+                try? fm.removeItem(at: url)
+                total -= size
+                if total <= (maxBytes * 7) / 10 { break }
             }
         }
     }

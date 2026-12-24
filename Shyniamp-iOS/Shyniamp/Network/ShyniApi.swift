@@ -826,7 +826,9 @@ actor ShyniApi {
             do {
                 let tData = try await callFor(ref: ref, path: "/stream-ticket/\(partId)\(query)", method: "POST", client: streamSession)
                 if let ticket = Self.extractTicket(from: tData) {
-                    let enc = ticket.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ticket
+                    var allowed = CharacterSet.urlQueryAllowed
+                    allowed.remove(charactersIn: "+&=/#?:;")
+                    let enc = ticket.addingPercentEncoding(withAllowedCharacters: allowed) ?? ticket
                     let url = "\(base)/stream/\(partId)?ticket=\(enc)"
                     return ResolvedStream(url: url, transcode: false, partId: partId, metadataItemId: itemId, libraryViewId: effectiveLib, viewItemId: viewItemId)
                 }
