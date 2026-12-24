@@ -37,6 +37,9 @@ final class PrefsStore {
     var themeMode: String {
         didSet { defaults.set(themeMode, forKey: "theme_mode") }
     }
+    var themePreset: String {
+        didSet { defaults.set(themePreset, forKey: "theme_preset") }
+    }
 
     // Bitrate (0 = original)
     var bitrateWifi: Int {
@@ -188,6 +191,7 @@ final class PrefsStore {
         }
         activeServerIndex = defaults.integer(forKey: "active_server")
         themeMode = defaults.string(forKey: "theme_mode") ?? "dark"
+        themePreset = defaults.string(forKey: "theme_preset") ?? AppThemePreset.shyniamp.rawValue
         bitrateWifi = defaults.object(forKey: "bitrate_wifi") as? Int ?? 0
         bitrateMobile = defaults.object(forKey: "bitrate_mobile") as? Int ?? 0
         autoPlayOnAutoConnect = defaults.bool(forKey: "auto_play_on_auto_connect")

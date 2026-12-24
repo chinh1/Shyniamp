@@ -13,6 +13,7 @@ struct ShyniampApp: App {
             MainTabView()
                 .preferredColorScheme(prefs.preferredColorScheme)
                 .tint(ShyniTheme.accent)
+                .animation(.easeInOut(duration: 0.25), value: prefs.themePreset)
         }
     }
 }

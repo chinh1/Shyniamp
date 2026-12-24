@@ -171,16 +171,33 @@ struct SettingsView: View {
                 Label("검색에 세부 옵션 허용", systemImage: "magnifyingglass")
             }
 
-            // 8. 테마
+            // 8. 테마 (스타일 프리셋 + 화면 모드)
             Section {
-                Picker("테마", selection: $prefs.themeMode) {
-                    Text("다크").tag("dark")
-                    Text("라이트").tag("light")
-                    Text("시스템 설정").tag("system")
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("화면 모드", selection: $prefs.themeMode) {
+                        Text("다크").tag("dark")
+                        Text("라이트").tag("light")
+                        Text("시스템 설정").tag("system")
+                    }
+                    .pickerStyle(.segmented)
+
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(AppThemePreset.allCases) { preset in
+                            ThemePresetCard(
+                                preset: preset,
+                                isSelected: prefs.themePreset == preset.rawValue
+                            ) {
+                                Haptics.selection()
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    prefs.themePreset = preset.rawValue
+                                }
+                            }
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
             } header: {
-                Label("테마", systemImage: "circle.lefthalf.filled")
+                Label("테마", systemImage: "paintpalette.fill")
             }
 
             // 9. 오류 기록
@@ -251,6 +268,8 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(ShyniTheme.bg)
         .navigationTitle("설정")
         .sheet(isPresented: $showEditor) {
             serverEditorSheet
@@ -387,3 +406,98 @@ private struct WaveformPreviewView: View {
         }
     }
 }
+
+/// Visual miniature app swatch card for picking iconic music-player theme styles.
+private struct ThemePresetCard: View {
+    let preset: AppThemePreset
+    let isSelected: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let pal = preset.palette
+        let isDark = colorScheme == .dark
+        let bg = Color(hex: isDark ? pal.bgDark : pal.bgLight)
+        let card = Color(hex: isDark ? pal.cardDark : pal.cardLight)
+        let accent = Color(hex: isDark ? pal.accentDark : pal.accentLight)
+        let txt = Color(hex: isDark ? pal.textDark : pal.textLight)
+
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                // Mini app preview swatch
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(bg)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                        )
+
+                    VStack(spacing: 5) {
+                        HStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(accent)
+                                .frame(width: 22, height: 22)
+                            VStack(alignment: .leading, spacing: 3) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(txt.opacity(0.85))
+                                    .frame(height: 5)
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(txt.opacity(0.32))
+                                    .frame(width: 44, height: 4)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.top, 8)
+
+                        Spacer(minLength: 0)
+
+                        // Mini floating player bar
+                        HStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(accent)
+                                .frame(width: 34, height: 3)
+                            Spacer()
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 8, height: 8)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 6)
+                    }
+                }
+                .frame(height: 62)
+
+                HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(preset.displayName)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(ShyniTheme.text)
+                            .lineLimit(1)
+                        Text(preset.subtitle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(ShyniTheme.text2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 2)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 17))
+                        .foregroundStyle(isSelected ? accent : ShyniTheme.text2.opacity(0.45))
+                }
+            }
+            .padding(9)
+            .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? accent : .clear, lineWidth: 2)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+

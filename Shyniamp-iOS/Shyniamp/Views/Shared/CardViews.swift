@@ -160,7 +160,7 @@ struct AccentCapsuleButton: View {
                 Text(title)
                     .font(.system(size: 13.5, weight: .bold))
             }
-            .foregroundStyle(.black)
+            .foregroundStyle(ShyniTheme.onAccent)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
             .background(ShyniTheme.accent, in: Capsule())

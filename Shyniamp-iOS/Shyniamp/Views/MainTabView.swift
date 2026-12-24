@@ -398,7 +398,7 @@ private struct TotpPromptSheet: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(ShyniTheme.accent, in: RoundedRectangle(cornerRadius: 12))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(ShyniTheme.onAccent)
                     .fontWeight(.semibold)
             }
         }

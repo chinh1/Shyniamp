@@ -193,7 +193,7 @@ struct LibraryBrowseView: View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(selected ? .black : ShyniTheme.text)
+                .foregroundStyle(selected ? ShyniTheme.onAccent : ShyniTheme.text)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(selected ? ShyniTheme.accent : ShyniTheme.card, in: Capsule())

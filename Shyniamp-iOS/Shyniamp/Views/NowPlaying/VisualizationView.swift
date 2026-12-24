@@ -60,21 +60,30 @@ struct VisualizationView: View {
         let count = bands.count
         let gap: CGFloat = 3
         let barW = max(2, (w - gap * CGFloat(count - 1)) / CGFloat(count))
-        let amber = (r: 229.0 / 255.0, g: 160.0 / 255.0, b: 13.0 / 255.0)
-        let teal = (r: 46.0 / 255.0, g: 196.0 / 255.0, b: 182.0 / 255.0)
+        let pal = ShyniTheme.activePreset.palette
+        let c1 = (
+            r: Double((pal.accentDark >> 16) & 0xFF) / 255.0,
+            g: Double((pal.accentDark >> 8) & 0xFF) / 255.0,
+            b: Double(pal.accentDark & 0xFF) / 255.0
+        )
+        let c2 = (
+            r: Double((pal.vizSecondaryHex >> 16) & 0xFF) / 255.0,
+            g: Double((pal.vizSecondaryHex >> 8) & 0xFF) / 255.0,
+            b: Double(pal.vizSecondaryHex & 0xFF) / 255.0
+        )
 
         for i in 0..<count {
             let f = CGFloat(i) / CGFloat(max(1, count - 1))
             let col = Color(
-                red: amber.r + (teal.r - amber.r) * Double(f),
-                green: amber.g + (teal.g - amber.g) * Double(f),
-                blue: amber.b + (teal.b - amber.b) * Double(f)
+                red: c1.r + (c2.r - c1.r) * Double(f),
+                green: c1.g + (c2.g - c1.g) * Double(f),
+                blue: c1.b + (c2.b - c1.b) * Double(f)
             )
             let amp = CGFloat(bands[i])
             let barH = max(4, amp * h * 0.62)
             let x = CGFloat(i) * (barW + gap)
             let rect = CGRect(x: x, y: h - barH, width: barW, height: barH)
-            context.fill(Path(roundedRect: rect, cornerRadius: barW / 2), with: .color(col.opacity(0.72)))
+            context.fill(Path(roundedRect: rect, cornerRadius: barW / 2), with: .color(col.opacity(0.76)))
         }
 
         // Update particles
@@ -87,9 +96,9 @@ struct VisualizationView: View {
                 let r = CGFloat.random(in: 2.0...4.8)
                 let f = x / w
                 let col = Color(
-                    red: amber.r + (teal.r - amber.r) * Double(f),
-                    green: amber.g + (teal.g - amber.g) * Double(f),
-                    blue: amber.b + (teal.b - amber.b) * Double(f)
+                    red: c1.r + (c2.r - c1.r) * Double(f),
+                    green: c1.g + (c2.g - c1.g) * Double(f),
+                    blue: c1.b + (c2.b - c1.b) * Double(f)
                 )
                 model.particles.append(.init(x: x, y: h - CGFloat.random(in: 10...40), vx: vx, vy: vy, life: 1.0, radius: r, color: col))
             }
