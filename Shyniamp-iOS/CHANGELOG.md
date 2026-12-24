@@ -1,5 +1,10 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Crisp Frosted Tab Bar)
+- **하단 탭바 가독성 업그레이드 (진한 프로스트 유리 + 고대비 아이콘)**
+  - 기존 투명 유리(`.ultraThinMaterial`)에 뒤 앨범 커버 색이 그대로 비치던 문제 해결 → `.regularMaterial` + `ShyniTheme.bg` 반투명 막(라이트 88% / 다크 84%) 적용
+  - 6개 전 테마의 비활성 탭 아이콘·글씨 대비 대폭 강화(라이트/다크 모두 선명) + 글씨 무게 `.medium`(활성 `.bold`) + 상단 `0.5pt` 또렷한 구분선
+
 ## v1.0.7m-ios (Seekbar/Swipe Isolation & Instant Radio Fix)
 - **시간바(시크바) 드래그 시 스와이프 오작동 완벽 수정!**
   - 기존 `ScrollView` 전체에 걸려 있던 수평 캐러셀 제스처를 **앨범 커버 + 제목 영역 전용**으로 완전 분리! 이제 시간바·버튼·대기열을 아무리 문질러도 커버가 절대 움직이거나 넘어가지 않음

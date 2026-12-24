@@ -163,10 +163,13 @@ struct MainTabView: View {
 
 private struct SleekTabBar: View {
     @Binding var selected: MainTabView.Tab
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider().background(ShyniTheme.hairline.opacity(0.6))
+            Rectangle()
+                .fill(ShyniTheme.hairline.opacity(0.95))
+                .frame(height: 0.5)
             HStack(spacing: 0) {
                 ForEach(MainTabView.Tab.allCases) { tab in
                     Button {
@@ -175,10 +178,10 @@ private struct SleekTabBar: View {
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 19, weight: selected == tab ? .semibold : .regular))
+                                .font(.system(size: 19, weight: selected == tab ? .semibold : .medium))
                                 .scaleEffect(selected == tab ? 1.06 : 1.0)
                             Text(tab.label)
-                                .font(.system(size: 11.5, weight: selected == tab ? .semibold : .regular))
+                                .font(.system(size: 11.5, weight: selected == tab ? .bold : .medium))
                                 .lineLimit(1)
                         }
                         .foregroundStyle(selected == tab ? ShyniTheme.accent : ShyniTheme.tabInactive)
@@ -192,7 +195,12 @@ private struct SleekTabBar: View {
             }
             .padding(.bottom, safeBottomInset)
         }
-        .background(.ultraThinMaterial)
+        .background {
+            ZStack {
+                Rectangle().fill(.regularMaterial)
+                Rectangle().fill(ShyniTheme.bg.opacity(colorScheme == .dark ? 0.84 : 0.88))
+            }
+        }
     }
 
     private var safeBottomInset: CGFloat {
