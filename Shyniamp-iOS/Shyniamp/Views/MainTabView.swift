@@ -1,0 +1,408 @@
+import SwiftUI
+import UIKit
+
+/// Main root shell: 6 tabs matching Shyniamp Android exactly + sleek floating frosted-glass mini-player
+/// + floating playlist work pill + global toast + 2FA TOTP prompt + full-screen Now Playing sheet.
+struct MainTabView: View {
+    enum Tab: Int, CaseIterable, Identifiable {
+        case home = 0
+        case library = 1
+        case search = 2
+        case liked = 3
+        case downloads = 4
+        case settings = 5
+
+        var id: Int { rawValue }
+        var label: String {
+            switch self {
+            case .home: return "홈"
+            case .library: return "라이브러리"
+            case .search: return "검색"
+            case .liked: return "좋아요"
+            case .downloads: return "다운로드"
+            case .settings: return "설정"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .home: return "house.fill"
+            case .library: return "square.stack.fill"
+            case .search: return "magnifyingglass"
+            case .liked: return "heart.fill"
+            case .downloads: return "arrow.down.circle.fill"
+            case .settings: return "gearshape.fill"
+            }
+        }
+    }
+
+    @State private var selectedTab: Tab = PrefsStore.shared.configured ? .home : .settings
+    @State private var playback = PlaybackManager.shared
+    @State private var work = PlaylistWorkState.shared
+    @State private var toast = ToastCenter.shared
+    @State private var prefs = PrefsStore.shared
+
+    // 2FA TOTP prompt state
+    @State private var totpMessage: String = ""
+    @State private var totpSubMessage: String = ""
+    @State private var totpCode: String = ""
+    @State private var showTotpSheet = false
+    @State private var totpContinuation: CheckedContinuation<String?, Never>?
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ShyniTheme.bg.ignoresSafeArea()
+
+            // Active tab content
+            Group {
+                switch selectedTab {
+                case .home:
+                    NavigationStack { HomeView(onOpenSettings: { selectedTab = .settings }) }
+                case .library:
+                    NavigationStack { LibraryView() }
+                case .search:
+                    NavigationStack { SearchView() }
+                case .liked:
+                    NavigationStack { TracksView(mode: .liked) }
+                case .downloads:
+                    NavigationStack { DownloadsView() }
+                case .settings:
+                    NavigationStack { SettingsView() }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: playback.currentItem != nil ? 132 : 64)
+            }
+
+            // Bottom floating stack: Playlist work pill + Glass Mini-Player + Tab Bar
+            VStack(spacing: 8) {
+                if let label = work.runningLabel ?? work.lastNotice {
+                    PlaylistWorkPill(
+                        label: label,
+                        queuedCount: work.queuedCount,
+                        isRunning: work.runningLabel != nil,
+                        isSuccess: work.lastNoticeSuccess
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
+                if let item = playback.currentItem {
+                    FloatingMiniPlayer(item: item)
+                        .padding(.horizontal, 10)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
+                SleekTabBar(selected: $selectedTab)
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: playback.currentItem != nil)
+            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: work.runningLabel)
+
+            // Global toast overlay
+            if let msg = toast.message {
+                VStack {
+                    Spacer()
+                    ToastBannerView(message: msg, isError: toast.isError)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, playback.currentItem != nil ? 146 : 78)
+                }
+                .allowsHitTesting(false)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(20)
+            }
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .fullScreenCover(isPresented: $playback.showNowPlaying) {
+            NowPlayingView()
+                .preferredColorScheme(prefs.preferredColorScheme)
+        }
+        .sheet(isPresented: $showTotpSheet, onDismiss: {
+            if let cont = totpContinuation {
+                totpContinuation = nil
+                cont.resume(returning: nil)
+            }
+        }) {
+            TotpPromptSheet(
+                message: totpMessage,
+                subMessage: totpSubMessage,
+                code: $totpCode,
+                onSubmit: {
+                    let submitted = totpCode
+                    totpCode = ""
+                    showTotpSheet = false
+                    if let cont = totpContinuation {
+                        totpContinuation = nil
+                        cont.resume(returning: submitted)
+                    }
+                },
+                onCancel: {
+                    totpCode = ""
+                    showTotpSheet = false
+                    if let cont = totpContinuation {
+                        totpContinuation = nil
+                        cont.resume(returning: nil)
+                    }
+                }
+            )
+            .presentationDetents([.height(280)])
+        }
+        .task {
+            await ShyniApi.shared.setTotpPrompter { msg, sub in
+                await withCheckedContinuation { cont in
+                    self.totpMessage = msg
+                    self.totpSubMessage = sub
+                    self.totpCode = ""
+                    self.totpContinuation = cont
+                    self.showTotpSheet = true
+                }
+            }
+        }
+    }
+}
+
+// MARK: Sleek Frosted Tab Bar
+
+private struct SleekTabBar: View {
+    @Binding var selected: MainTabView.Tab
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider().background(ShyniTheme.hairline.opacity(0.6))
+            HStack(spacing: 0) {
+                ForEach(MainTabView.Tab.allCases) { tab in
+                    Button {
+                        if selected != tab { Haptics.selection() }
+                        selected = tab
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 19, weight: selected == tab ? .semibold : .regular))
+                                .scaleEffect(selected == tab ? 1.06 : 1.0)
+                            Text(tab.label)
+                                .font(.system(size: 10, weight: selected == tab ? .semibold : .regular))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(selected == tab ? ShyniTheme.text : ShyniTheme.tabInactive)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 9)
+                        .padding(.bottom, 6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tab.label)
+                }
+            }
+            .padding(.bottom, safeBottomInset)
+        }
+        .background(.ultraThinMaterial)
+    }
+
+    private var safeBottomInset: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        return max(10, scene?.keyWindow?.safeAreaInsets.bottom ?? 18)
+    }
+}
+
+// MARK: Floating Glass Mini-Player
+
+private struct FloatingMiniPlayer: View {
+    let item: QueueItem
+    @State private var playback = PlaybackManager.shared
+    @State private var artBase: UIColor = ArtworkPalette.defaultBase
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var progress: Double {
+        guard playback.durationMs > 0 else { return 0 }
+        return max(0, min(1, Double(playback.positionMs) / Double(playback.durationMs)))
+    }
+
+    private var tintColor: Color {
+        let cols = ArtworkPalette.chromeColors(from: artBase, dark: colorScheme == .dark)
+        return cols.2.opacity(0.72)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top 2.5pt amber progress bar
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.10))
+                    Capsule().fill(ShyniTheme.accent)
+                        .frame(width: max(0, geo.size.width * progress))
+                }
+            }
+            .frame(height: 2.5)
+            .padding(.horizontal, 14)
+
+            HStack(spacing: 12) {
+                ShyniArtworkView(
+                    urlString: item.artworkUrl,
+                    localPath: item.artworkFile,
+                    title: item.title,
+                    cornerRadius: 9,
+                    onImageLoaded: { img in
+                        artBase = ArtworkPalette.extractBase(from: img)
+                    }
+                )
+                .frame(width: 44, height: 44)
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    MarqueeText(
+                        text: item.title,
+                        font: .system(size: 14, weight: .semibold),
+                        color: ShyniTheme.text
+                    )
+                    Text(item.artist.isEmpty ? item.album : item.artist)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(ShyniTheme.text2)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                // Play / Pause with buffering ring
+                Button {
+                    playback.togglePlayPause()
+                } label: {
+                    ZStack {
+                        if playback.isBuffering {
+                            SpinnerRingView(color: ShyniTheme.accent, lineWidth: 2.5)
+                                .frame(width: 28, height: 28)
+                        }
+                        Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(ShyniTheme.text)
+                    }
+                    .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.plain)
+
+                // Next track
+                Button {
+                    playback.next(manual: true)
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(ShyniTheme.text.opacity(playback.hasNext ? 1 : 0.32))
+                        .frame(width: 36, height: 40)
+                }
+                .disabled(!playback.hasNext)
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: ShyniTheme.miniPlayerCorner, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: ShyniTheme.miniPlayerCorner, style: .continuous)
+                    .fill(tintColor)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: ShyniTheme.miniPlayerCorner, style: .continuous)
+                .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.45), lineWidth: 0.75)
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 16, y: 6)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptics.light()
+            playback.showNowPlaying = true
+        }
+        .gesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { value in
+                    if value.translation.height < -35 {
+                        Haptics.light()
+                        playback.showNowPlaying = true
+                    } else if value.translation.width < -60 && playback.hasNext {
+                        playback.next(manual: true)
+                    } else if value.translation.width > 60 && playback.hasPrevious {
+                        playback.previous()
+                    }
+                }
+        )
+    }
+}
+
+private struct PlaylistWorkPill: View {
+    let label: String
+    let queuedCount: Int
+    let isRunning: Bool
+    let isSuccess: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(ShyniTheme.accent)
+            } else {
+                Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(isSuccess ? ShyniTheme.accent : ShyniTheme.error)
+                    .font(.system(size: 14))
+            }
+            Text(queuedCount > 0 ? "\(label) · 대기 \(queuedCount)건" : label)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(ShyniTheme.text)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(ShyniTheme.hairline, lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+    }
+}
+
+private struct TotpPromptSheet: View {
+    let message: String
+    let subMessage: String
+    @Binding var code: String
+    let onSubmit: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("2단계 인증")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(ShyniTheme.text)
+            Text(message)
+                .font(.system(size: 14))
+                .foregroundStyle(ShyniTheme.text)
+            Text(subMessage)
+                .font(.system(size: 12.5))
+                .foregroundStyle(ShyniTheme.text2)
+
+            TextField("인증번호 6자리", text: $code)
+                .keyboardType(.numberPad)
+                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 12)
+                .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                .onChange(of: code) { _, newVal in
+                    let digits = newVal.filter(\.isNumber)
+                    if digits != newVal { code = String(digits.prefix(6)) }
+                    if digits.count == 6 {
+                        onSubmit()
+                    }
+                }
+
+            HStack(spacing: 12) {
+                Button("취소", action: onCancel)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(ShyniTheme.text)
+                Button("확인", action: onSubmit)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(ShyniTheme.accent, in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(.black)
+                    .fontWeight(.semibold)
+            }
+        }
+        .padding(20)
+        .background(ShyniTheme.bg)
+    }
+}

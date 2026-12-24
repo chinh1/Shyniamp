@@ -1,0 +1,124 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: Shyniamp-iOS
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Archive
+        run: |
+          xcodebuild \
+            -project Shyniamp.xcodeproj \
+            -scheme Shyniamp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            -archivePath build/Shyniamp.xcarchive \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            archive
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Shyniamp.xcarchive/Products/Applications/Shyniamp.app build/Payload/
+          ls -la build/Payload/Shyniamp.app/
+          cd build
+          zip -qry ../Shyniamp-unsigned.ipa Payload
+          ls -lh ../Shyniamp-unsigned.ipa
+
+      - name: Generate SideStore apps.json
+        env:
+          TAG_NAME: ${{ github.ref_name == 'main' && format('v1.0.7m-ios.{0}', github.run_number) || github.ref_name }}
+          RUN_NUM: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          tag = os.environ['TAG_NAME']
+          run_num = os.environ['RUN_NUM']
+          repo = os.environ['REPO']
+          ipa_size = os.path.getsize('Shyniamp-unsigned.ipa')
+          changelog = open('CHANGELOG.md', encoding='utf-8').read()[:1500] if os.path.exists('CHANGELOG.md') else ''
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          data = {
+            "name": "Shyniamp iOS",
+            "identifier": "com.jassmusic.shyniamp.source",
+            "sourceURL": f"https://github.com/{repo}/releases/latest/download/apps.json",
+            "apps": [
+              {
+                "name": "샤이니amp",
+                "bundleIdentifier": "com.jassmusic.shyniamp.ios",
+                "developerName": "Shyniamp",
+                "subtitle": "고음질 음악 스트리밍 · EQ · 가사 · 오프라인",
+                "localizedDescription": changelog,
+                "iconURL": f"https://raw.githubusercontent.com/{repo}/main/Shyniamp-iOS/Shyniamp/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                "tintColor": "#E5A00D",
+                "category": "entertainment",
+                "versions": [
+                  {
+                    "version": f"1.0.{run_num}",
+                    "buildVersion": str(run_num),
+                    "date": now_iso,
+                    "localizedDescription": f"Build #{run_num}",
+                    "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/Shyniamp-unsigned.ipa",
+                    "size": ipa_size,
+                    "minOSVersion": "17.0"
+                  }
+                ]
+              }
+            ]
+          }
+          with open('apps.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shyniamp-unsigned-ipa
+          path: Shyniamp-iOS/Shyniamp-unsigned.ipa
+          retention-days: 30
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name == 'main' && format('v1.0.7m-ios.{0}', github.run_number) || github.ref_name }}
+          name: "Shyniamp iOS (${{ github.run_number }})"
+          files: |
+            Shyniamp-iOS/Shyniamp-unsigned.ipa
+            Shyniamp-iOS/apps.json
+          body_path: Shyniamp-iOS/CHANGELOG.md
