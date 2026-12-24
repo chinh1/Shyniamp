@@ -21,6 +21,9 @@ struct QueueSectionView: View {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             selectedTab = tab
                         }
+                        if tab == .radio && playback.radioItems.isEmpty && !playback.radioLoading && playback.currentIndex == playback.queue.count - 1 {
+                            playback.triggerRadioFetch(manual: true)
+                        }
                     } label: {
                         Text(tab.title)
                             .font(.system(size: 15, weight: selectedTab == tab ? .bold : .medium))
@@ -61,12 +64,62 @@ struct QueueSectionView: View {
                 }
             case .radio:
                 if playback.radioItems.isEmpty {
-                    emptyLabel("라디오 곡이 없습니다")
+                    VStack(spacing: 12) {
+                        if playback.radioLoading {
+                            ProgressView()
+                                .tint(.white)
+                            Text("비슷한 곡을 찾는 중…")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(colors.header)
+                        } else {
+                            Text(playback.radioError ?? "비슷한 곡이 아직 없습니다")
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(playback.radioError != nil ? colors.error : colors.header)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                            Button {
+                                playback.triggerRadioFetch(manual: true)
+                            } label: {
+                                Label(playback.radioError != nil ? "다시 시도" : "비슷한 곡 추천받기", systemImage: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(ShyniTheme.onAccent)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 9)
+                                    .background(ShyniTheme.accent, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
                 } else {
                     LazyVStack(spacing: 2) {
                         ForEach(playback.radioItems, id: \.item.uid) { entry in
                             queueRow(entry.item, mediaIndex: entry.offset, isPast: false)
                         }
+                        Button {
+                            playback.triggerRadioFetch(manual: true)
+                        } label: {
+                            HStack(spacing: 6) {
+                                if playback.radioLoading {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(.white)
+                                } else {
+                                    Image(systemName: "dot.radiowaves.left.and.right")
+                                        .font(.system(size: 14, weight: .semibold))
+                                }
+                                Text(playback.radioLoading ? "불러오는 중…" : "비슷한 곡 더 받기")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .background(colors.pillBg, in: Capsule())
+                        }
+                        .disabled(playback.radioLoading)
+                        .buttonStyle(.plain)
+                        .padding(.top, 10)
                     }
                 }
             }

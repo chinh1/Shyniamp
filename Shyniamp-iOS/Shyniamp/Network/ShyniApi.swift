@@ -1186,7 +1186,12 @@ actor ShyniApi {
     func radioPoll(requestId: String) async throws -> [Track]? {
         let data = try await call(path: "/music-playback/radio/\(requestId)")
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        guard (json["status"] as? String) == "ready" else { return nil }
+        let status = (json["status"] as? String ?? "").lowercased()
+        if status == "failed" || status == "error" {
+            let msg = (json["error"] as? String) ?? (json["detail"] as? String) ?? (json["message"] as? String) ?? "라디오 생성에 실패했습니다."
+            throw ApiException(msg)
+        }
+        guard status == "ready" else { return nil }
         let arr = json["tracks"] as? [[String: Any]] ?? []
         return arr.compactMap { Self.parseTrack($0, defaultLib: 0, defaultOrigin: "local", originBase: nil) }
     }
@@ -1282,9 +1287,22 @@ actor ShyniApi {
     }
 
     private static func parseTrack(_ dict: [String: Any], defaultLib: Int, defaultOrigin: String, originBase: String?, defaultAlbumId: Int? = nil) -> Track? {
-        guard let id = intValue(dict["id"]) ?? intValue(dict["metadata_item_id"]) ?? intValue(dict["item_id"]) else { return nil }
-        let lib = intValue(dict["library_view_id"]) ?? intValue(dict["lib"]) ?? defaultLib
-        let origin = dict["source_server_id"].flatMap(intValue).map { "r\($0)" } ?? defaultOrigin
+        let sourceDict = dict["source"] as? [String: Any]
+        let originServerId = intValue(dict["source_server_id"]) ?? sourceDict.flatMap { intValue($0["server_id"]) }
+        let origin = originServerId.map { "r\($0)" } ?? defaultOrigin
+        let id: Int?
+        if origin == "local" {
+            id = intValue(dict["metadata_item_id"]) ?? intValue(dict["item_id"]) ?? intValue(dict["id"])
+        } else {
+            id = intValue(dict["source_track_id"]) ?? intValue(dict["metadata_item_id"]) ?? intValue(dict["item_id"]) ?? intValue(dict["id"]) ?? sourceDict.flatMap { intValue($0["track_id"]) }
+        }
+        guard let id else { return nil }
+        let lib: Int
+        if origin == "local" {
+            lib = intValue(dict["library_view_id"]) ?? intValue(dict["source_library_view_id"]) ?? intValue(dict["lib"]) ?? defaultLib
+        } else {
+            lib = intValue(dict["source_library_view_id"]) ?? intValue(dict["library_view_id"]) ?? sourceDict.flatMap { intValue($0["library_view_id"]) } ?? intValue(dict["lib"]) ?? defaultLib
+        }
         let title = firstString(dict, ["title", "name", "card_title"]) ?? ""
         let artist = firstString(dict, ["artist", "artist_title"]) ?? ""
         let album = firstString(dict, ["album_title", "album"]) ?? ""

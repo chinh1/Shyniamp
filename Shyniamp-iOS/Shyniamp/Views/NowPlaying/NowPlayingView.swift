@@ -194,63 +194,75 @@ struct NowPlayingView: View {
                         .padding(.bottom, 16)
                         .onTapGesture { dismiss() }
 
-                    // Hero area: Spotify-style 3-card Artwork Carousel / Visualizer
-                    heroFrame(item: item)
-                        .padding(.bottom, 26)
+                    // Upper deck: Artwork Carousel + Metadata (horizontal swipe lives strictly here — NEVER on SeekBar or Queue!)
+                    VStack(spacing: 0) {
+                        // Hero area: Spotify-style 3-card Artwork Carousel / Visualizer
+                        heroFrame(item: item)
+                            .padding(.bottom, 26)
 
-                    // Metadata + quality badge
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(colors.title)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // Metadata + quality badge
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.title)
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundStyle(colors.title)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
 
-                        Text(item.artist)
-                            .font(.system(size: 17.5, weight: .medium))
-                            .foregroundStyle(colors.artist)
-                            .lineLimit(1)
-
-                        if !item.album.isEmpty {
-                            Text(item.album)
-                                .font(.system(size: 15))
-                                .foregroundStyle(colors.album)
+                            Text(item.artist)
+                                .font(.system(size: 17.5, weight: .medium))
+                                .foregroundStyle(colors.artist)
                                 .lineLimit(1)
-                        }
 
-                        // Format / Quality Badge row (theme-accented!)
-                        HStack(spacing: 6) {
-                            if !playback.activeCodecLabel.isEmpty {
-                                Text(playback.activeCodecLabel)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(ShyniTheme.accent)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2.5)
-                                    .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 5)
-                                            .strokeBorder(ShyniTheme.accent.opacity(0.45), lineWidth: 0.75)
-                                    )
+                            if !item.album.isEmpty {
+                                Text(item.album)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(colors.album)
+                                    .lineLimit(1)
                             }
-                            if !playback.activeRateLabel.isEmpty {
-                                Text(playback.activeRateLabel)
-                                    .font(.system(size: 13.5, weight: .medium))
-                                    .foregroundStyle(colors.meta)
+
+                            // Format / Quality Badge row (theme-accented!)
+                            HStack(spacing: 6) {
+                                if !playback.activeCodecLabel.isEmpty {
+                                    Text(playback.activeCodecLabel)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(ShyniTheme.accent)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 5)
+                                                .strokeBorder(ShyniTheme.accent.opacity(0.45), lineWidth: 0.75)
+                                        )
+                                }
+                                if !playback.activeRateLabel.isEmpty {
+                                    Text(playback.activeRateLabel)
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(colors.meta)
+                                }
+                                if item.isDownloaded {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(ShyniTheme.accent)
+                                }
+                                Spacer()
                             }
-                            if item.isDownloaded {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(ShyniTheme.accent)
-                            }
-                            Spacer()
+                            .padding(.top, 4)
                         }
-                        .padding(.top, 4)
+                        .offset(x: swipeOffsetX * 0.22)
+                        .opacity(1.0 - min(0.55, abs(swipeOffsetX) / max(1, carouselWidth * 0.72)))
+                        .padding(.horizontal, 26)
+                        .padding(.bottom, 16)
+                        .contentShape(Rectangle())
                     }
-                    .offset(x: swipeOffsetX * 0.22)
-                    .opacity(1.0 - min(0.55, abs(swipeOffsetX) / max(1, carouselWidth * 0.72)))
-                    .padding(.horizontal, 26)
-                    .padding(.bottom, 16)
-                    .contentShape(Rectangle())
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                            .onChanged { value in
+                                handleUnifiedDragChanged(value, allowVerticalDismiss: false)
+                            }
+                            .onEnded { value in
+                                handleUnifiedDragEnded(value, allowVerticalDismiss: false)
+                            }
+                    )
 
                             // Error banner (tap to retry)
                             if let err = playback.errorMessage {
@@ -278,6 +290,10 @@ struct NowPlayingView: View {
                                 colors: colors,
                                 onEditingChanged: { editing, targetMs in
                                     isScrubbing = editing
+                                    if editing {
+                                        swipeAxis = .none
+                                        swipeOffsetX = 0
+                                    }
                                     scrubMs = targetMs
                                     if !editing {
                                         playback.seek(toMs: targetMs, immediate: false)
@@ -436,12 +452,22 @@ struct NowPlayingView: View {
                         }
                     }
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                        DragGesture(minimumDistance: 20, coordinateSpace: .local)
                             .onChanged { value in
-                                handleUnifiedDragChanged(value, allowVerticalDismiss: true)
+                                guard !isScrubbing, swipeAxis != .horizontal else { return }
+                                if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) * 1.4 {
+                                    dragOffsetY = value.translation.height * 0.65
+                                }
                             }
                             .onEnded { value in
-                                handleUnifiedDragEnded(value, allowVerticalDismiss: true)
+                                guard !isScrubbing, swipeAxis != .horizontal else { return }
+                                if value.translation.height > 110 || value.predictedEndTranslation.height > 260 {
+                                    dismiss()
+                                } else {
+                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                        dragOffsetY = 0
+                                    }
+                                }
                             }
                     )
                 }

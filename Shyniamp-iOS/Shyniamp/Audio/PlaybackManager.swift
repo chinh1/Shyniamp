@@ -25,6 +25,8 @@ final class PlaybackManager {
     var activeWaveform: [Float]? = nil
     var isUsingLocalEngine: Bool = false
     var showNowPlaying: Bool = false
+    var radioLoading: Bool = false
+    var radioError: String? = nil
 
     var currentItem: QueueItem? {
         guard queue.indices.contains(currentIndex) else { return nil }
@@ -508,6 +510,7 @@ final class PlaybackManager {
 
         // Record in history (non-downloaded only)
         if !item.isDownloaded && seekMs == 0 {
+            radioError = nil
             HistoryStore.shared.record(queueItem: item)
         }
 
@@ -1196,22 +1199,71 @@ final class PlaybackManager {
               PrefsStore.shared.configured,
               repeatMode == .off,
               !radioExtendInFlight,
+              radioError == nil,
               currentIndex == queue.count - 1,
               let last = queue.last,
               !last.isDownloaded else { return }
-        guard durationMs > 0 && durationMs - positionMs <= Self.radioTriggerRemainingMs else { return }
 
-        radioExtendInFlight = true
+        let nearEnd = durationMs > 0 && durationMs - positionMs <= Self.radioTriggerRemainingMs
         let codes = queueArtistCodes()
         let basis = PrefsStore.shared.radioBasisQueue
+        let key = RadioPool.seedKey(for: last, queueArtistCodes: codes, basisQueue: basis)
+
         Task {
-            defer { Task { @MainActor in self.radioExtendInFlight = false } }
-            let tracks = await RadioPool.shared.fetchNow(seed: last, queueArtistCodes: codes, basisQueue: basis)
+            let poolReady = await RadioPool.shared.hasReady(for: key)
+            guard poolReady || nearEnd else { return }
+            await MainActor.run {
+                self.performRadioFetch(seed: last, queueArtistCodes: codes, basisQueue: basis, manual: false)
+            }
+        }
+    }
+
+    func triggerRadioFetch(manual: Bool = true) {
+        guard PrefsStore.shared.configured else {
+            radioError = "서버 연결이 필요합니다"
+            return
+        }
+        guard let seed = (manual ? (queue.last ?? currentItem) : queue.last) else {
+            radioError = "재생 중인 곡이 없습니다"
+            return
+        }
+        guard !seed.isDownloaded else {
+            radioError = "오프라인 다운로드 곡은 라디오 추천을 지원하지 않습니다"
+            return
+        }
+        performRadioFetch(seed: seed, queueArtistCodes: queueArtistCodes(), basisQueue: PrefsStore.shared.radioBasisQueue, manual: manual)
+    }
+
+    private func performRadioFetch(seed: QueueItem, queueArtistCodes: [String], basisQueue: Bool, manual: Bool) {
+        guard !radioExtendInFlight else { return }
+        radioExtendInFlight = true
+        radioLoading = true
+        radioError = nil
+
+        Task {
+            defer {
+                Task { @MainActor in
+                    self.radioExtendInFlight = false
+                    self.radioLoading = false
+                }
+            }
+            let res = await RadioPool.shared.fetchNowDetailed(
+                seed: seed,
+                queueArtistCodes: queueArtistCodes,
+                basisQueue: basisQueue,
+                ignoreLatch: manual
+            )
             let existing = Set(self.queue.map(\.trackIdentity))
-            let fresh = tracks.filter { !existing.contains($0.trackIdentity) }.prefix(25)
-            guard !fresh.isEmpty else { return }
+            let fresh = res.tracks.filter { !existing.contains($0.trackIdentity) }.prefix(25)
+            guard !fresh.isEmpty else {
+                await MainActor.run {
+                    self.radioError = res.error ?? "새로운 추천 곡이 없습니다"
+                }
+                return
+            }
             let items = fresh.map { QueueItem.from(track: $0, isRadio: true) }
             await MainActor.run {
+                self.radioError = nil
                 self.queue.append(contentsOf: items)
                 self.saveState()
                 self.scheduleNextTrackPrefetch()

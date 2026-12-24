@@ -53,29 +53,44 @@ actor RadioPool {
         }
     }
 
+    func clearFailure(for key: String) {
+        failedAt.removeValue(forKey: key)
+    }
+
     func fetchNow(seed: QueueItem, queueArtistCodes: [String], basisQueue: Bool) async -> [Track] {
+        await fetchNowDetailed(seed: seed, queueArtistCodes: queueArtistCodes, basisQueue: basisQueue, ignoreLatch: false).tracks
+    }
+
+    func fetchNowDetailed(seed: QueueItem, queueArtistCodes: [String], basisQueue: Bool, ignoreLatch: Bool) async -> (tracks: [Track], error: String?) {
         let key = Self.seedKey(for: seed, queueArtistCodes: queueArtistCodes, basisQueue: basisQueue)
-        if let ready = consumeReady(for: key) { return ready }
+        if ignoreLatch {
+            failedAt.removeValue(forKey: key)
+        }
+        if let ready = consumeReady(for: key) { return (ready, nil) }
         // Poll wait if already loading
         if loadingKey == key {
             for _ in 0..<180 {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                if let ready = consumeReady(for: key) { return ready }
+                if let ready = consumeReady(for: key) { return (ready, nil) }
                 if loadingKey != key { break }
             }
         }
         do {
             let reqId = try await ShyniApi.shared.radioStart(seed: seed, queueArtistCodes: basisQueue ? queueArtistCodes : [])
             for _ in 0..<Self.maxPollAttempts {
-                try await Task.sleep(nanoseconds: 3_000_000_000)
-                if let tracks = try await ShyniApi.shared.radioPoll(requestId: reqId), !tracks.isEmpty {
-                    return tracks
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                if let tracks = try await ShyniApi.shared.radioPoll(requestId: reqId) {
+                    if tracks.isEmpty {
+                        return ([], "추천할 비슷한 곡이 없습니다")
+                    }
+                    return (tracks, nil)
                 }
             }
+            return ([], "라디오 응답 시간이 초과되었습니다")
         } catch {
             failedAt[key] = Int64(Date().timeIntervalSince1970 * 1000)
+            return ([], error.localizedDescription)
         }
-        return []
     }
 
     private func runFetch(key: String, seed: QueueItem, artistCodes: [String]) async {
