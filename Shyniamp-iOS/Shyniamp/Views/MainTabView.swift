@@ -207,6 +207,7 @@ private struct FloatingMiniPlayer: View {
     let item: QueueItem
     @State private var playback = PlaybackManager.shared
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
+    @State private var swipeOffsetX: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
 
     private var progress: Double {
@@ -259,6 +260,7 @@ private struct FloatingMiniPlayer: View {
                         .foregroundStyle(ShyniTheme.text2)
                         .lineLimit(1)
                 }
+                .offset(x: swipeOffsetX)
 
                 Spacer(minLength: 4)
 
@@ -315,13 +317,35 @@ private struct FloatingMiniPlayer: View {
         .gesture(
             DragGesture(minimumDistance: 20)
                 .onEnded { value in
-                    if value.translation.height < -35 {
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if dy < -35 && abs(dy) > abs(dx) * 1.2 {
                         Haptics.light()
                         playback.showNowPlaying = true
-                    } else if value.translation.width < -60 && playback.hasNext {
-                        playback.next(manual: true)
-                    } else if value.translation.width > 60 && playback.hasPrevious {
-                        playback.previous()
+                    } else if abs(dx) > abs(dy) * 1.3 && abs(dx) > 55 {
+                        if dx < 0 && playback.hasNext {
+                            Haptics.light()
+                            withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
+                                swipeOffsetX = -16
+                            }
+                            playback.next(manual: true)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    swipeOffsetX = 0
+                                }
+                            }
+                        } else if dx > 0 && playback.hasPrevious {
+                            Haptics.light()
+                            withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
+                                swipeOffsetX = 16
+                            }
+                            playback.previous()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    swipeOffsetX = 0
+                                }
+                            }
+                        }
                     }
                 }
         )

@@ -21,7 +21,9 @@ struct NowPlayingView: View {
     @State private var history = HistoryStore.shared
 
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
+    @State private var artImage: UIImage? = nil
     @State private var dragOffsetY: CGFloat = 0
+    @State private var trackNudgeX: CGFloat = 0
     @State private var isScrubbing = false
     @State private var scrubMs: Int64 = 0
     @State private var showEqSheet = false
@@ -36,10 +38,12 @@ struct NowPlayingView: View {
     @State private var lyricsLoading = false
     @State private var lyricsUnavailable = false
     @State private var lastLyricsTrackKey = ""
+    @State private var isUserScrollingLyrics = false
+    @State private var lyricsResumeTask: Task<Void, Never>? = nil
 
     private var isDark: Bool { colorScheme == .dark }
     private var preset: AppThemePreset { ShyniTheme.activePreset }
-    private var colors: NpColors { NpColors(isLight: !isDark) }
+    private var colors: NpColors { activeColors }
     private var gradStops: (Color, Color, Color) {
         ArtworkPalette.chromeColors(from: artBase, dark: isDark)
     }
@@ -59,15 +63,8 @@ struct NowPlayingView: View {
                 endPoint: .bottom
             )
         case .apple:
-            // Apple Music: soft atmospheric tint with crimson ambient top glow
-            ZStack {
-                ShyniTheme.bg
-                LinearGradient(
-                    colors: [ShyniTheme.accent.opacity(isDark ? 0.36 : 0.22), gradStops.1.opacity(isDark ? 0.45 : 0.25), ShyniTheme.bg],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
+            // Apple Music: full-bleed animated blurred album-color background (shared by Now Playing & Lyrics!)
+            AppleMusicAlbumBackdrop(image: artImage, baseColor: artBase, isAnimating: playback.isPlaying)
         case .spotify:
             // Iconic Spotify: album tint fading smoothly into signature deep charcoal #121212 (or crisp white)
             ZStack {
@@ -119,80 +116,155 @@ struct NowPlayingView: View {
         }
     }
 
+    private var useDarkAlbumChrome: Bool {
+        showLyrics || preset == .apple || isDark
+    }
+
+    private var activeColors: NpColors {
+        NpColors(isLight: !useDarkAlbumChrome)
+    }
+
     var body: some View {
         ZStack {
-            nowPlayingBackdrop
-                .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.4), value: artBase)
-                .animation(.easeInOut(duration: 0.3), value: prefs.themePreset)
+            Group {
+                if showLyrics {
+                    AppleMusicAlbumBackdrop(image: artImage, baseColor: artBase, isAnimating: playback.isPlaying)
+                } else {
+                    nowPlayingBackdrop
+                }
+            }
+            .ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.45), value: artBase)
+            .animation(.easeInOut(duration: 0.35), value: showLyrics)
+            .animation(.easeInOut(duration: 0.3), value: prefs.themePreset)
 
             if let item = playback.currentItem {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            // Top drag handle pill
-                            Capsule()
-                                .fill(colors.handle)
-                                .frame(width: 44, height: 5)
-                                .padding(.top, 12)
-                                .padding(.bottom, 16)
-                                .onTapGesture { dismiss() }
+                Group {
+                    if showLyrics {
+                        appleMusicLyricsStage(item: item)
+                            .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    } else {
+                        normalNowPlayingContent(item: item)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.spring(response: 0.42, dampingFraction: 0.88), value: showLyrics)
+                .task(id: item.uid) {
+                    loadLyrics(for: item)
+                    isUserScrollingLyrics = false
+                    if let img = await ArtworkCache.shared.image(urlString: item.artworkUrl, localPath: item.artworkFile) {
+                        withAnimation(.easeInOut(duration: 0.45)) {
+                            artImage = img
+                            artBase = ArtworkPalette.extractBase(from: img)
+                        }
+                    } else {
+                        artImage = nil
+                    }
+                }
+            }
+        }
+        .offset(y: max(0, dragOffsetY))
+        .preferredColorScheme(useDarkAlbumChrome ? .dark : nil)
+        .sheet(isPresented: $showEqSheet) {
+            EqSheetView()
+                .presentationDetents([.large])
+        }
+        .confirmationDialog("Visualization", isPresented: $showVizPicker, titleVisibility: .visible) {
+            Button("끄기") {
+                showViz = false
+                showLyrics = false
+                prefs.vizOn = false
+            }
+            ForEach(VisualizerMode.allCases) { m in
+                Button(m.label) {
+                    prefs.vizMode = m.rawValue
+                    prefs.vizOn = true
+                    showLyrics = false
+                    showViz = true
+                }
+            }
+            Button("가사") {
+                showViz = false
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                    showLyrics = true
+                }
+            }
+            Button("취소", role: .cancel) {}
+        }
+    }
+    // MARK: Normal Now Playing Content
 
-                            // Hero area: Artwork / Visualizer / Lyrics
-                            heroFrame(item: item)
-                                .padding(.horizontal, 26)
-                                .padding(.bottom, 26)
+    @ViewBuilder
+    private func normalNowPlayingContent(item: QueueItem) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    // Top drag handle pill
+                    Capsule()
+                        .fill(colors.handle)
+                        .frame(width: 44, height: 5)
+                        .padding(.top, 12)
+                        .padding(.bottom, 16)
+                        .onTapGesture { dismiss() }
 
-                            // Metadata + quality badge
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title)
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(colors.title)
-                                    .lineLimit(2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Hero area: Artwork / Visualizer
+                    heroFrame(item: item)
+                        .padding(.horizontal, 26)
+                        .padding(.bottom, 26)
 
-                                Text(item.artist)
-                                    .font(.system(size: 17.5, weight: .medium))
-                                    .foregroundStyle(colors.artist)
-                                    .lineLimit(1)
+                    // Metadata + quality badge (also supports Apple Music iOS 26.1 horizontal swipe!)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(colors.title)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                                if !item.album.isEmpty {
-                                    Text(item.album)
-                                        .font(.system(size: 15))
-                                        .foregroundStyle(colors.album)
-                                        .lineLimit(1)
-                                }
+                        Text(item.artist)
+                            .font(.system(size: 17.5, weight: .medium))
+                            .foregroundStyle(colors.artist)
+                            .lineLimit(1)
 
-                                // Format / Quality Badge row (theme-accented!)
-                                HStack(spacing: 6) {
-                                    if !playback.activeCodecLabel.isEmpty {
-                                        Text(playback.activeCodecLabel)
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundStyle(ShyniTheme.accent)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 2.5)
-                                            .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 5)
-                                                    .strokeBorder(ShyniTheme.accent.opacity(0.45), lineWidth: 0.75)
-                                            )
-                                    }
-                                    if !playback.activeRateLabel.isEmpty {
-                                        Text(playback.activeRateLabel)
-                                            .font(.system(size: 13.5, weight: .medium))
-                                            .foregroundStyle(colors.meta)
-                                    }
-                                    if item.isDownloaded {
-                                        Image(systemName: "arrow.down.circle.fill")
-                                            .font(.system(size: 13.5, weight: .semibold))
-                                            .foregroundStyle(ShyniTheme.accent)
-                                    }
-                                    Spacer()
-                                }
-                                .padding(.top, 4)
+                        if !item.album.isEmpty {
+                            Text(item.album)
+                                .font(.system(size: 15))
+                                .foregroundStyle(colors.album)
+                                .lineLimit(1)
+                        }
+
+                        // Format / Quality Badge row (theme-accented!)
+                        HStack(spacing: 6) {
+                            if !playback.activeCodecLabel.isEmpty {
+                                Text(playback.activeCodecLabel)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(ShyniTheme.accent)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2.5)
+                                    .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .strokeBorder(ShyniTheme.accent.opacity(0.45), lineWidth: 0.75)
+                                    )
                             }
-                            .padding(.horizontal, 26)
-                            .padding(.bottom, 16)
+                            if !playback.activeRateLabel.isEmpty {
+                                Text(playback.activeRateLabel)
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(colors.meta)
+                            }
+                            if item.isDownloaded {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(ShyniTheme.accent)
+                            }
+                            Spacer()
+                        }
+                        .padding(.top, 4)
+                    }
+                    .offset(x: trackNudgeX)
+                    .padding(.horizontal, 26)
+                    .padding(.bottom, 16)
+                    .contentShape(Rectangle())
+                    .gesture(horizontalSkipGesture)
 
                             // Error banner (tap to retry)
                             if let err = playback.errorMessage {
@@ -325,11 +397,14 @@ struct NowPlayingView: View {
                                 actionIcon(symbol: "shuffle", active: playback.shuffleEnabled) {
                                     playback.toggleShuffle()
                                 }
-                                actionIcon(symbol: "quote.bubble", active: showLyrics, disabled: lyricsUnavailable) {
+                                actionIcon(symbol: showLyrics ? "quote.bubble.fill" : "quote.bubble", active: showLyrics, disabled: !showLyrics && lyricsUnavailable) {
                                     Haptics.selection()
-                                    withAnimation(.easeInOut(duration: 0.22)) {
+                                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                                         showLyrics.toggle()
-                                        if showLyrics { showViz = false }
+                                        if showLyrics {
+                                            showViz = false
+                                            isUserScrollingLyrics = false
+                                        }
                                     }
                                 }
                                 actionIcon(symbol: "slider.vertical.3", active: eq.enabled) {
@@ -392,50 +467,48 @@ struct NowPlayingView: View {
                             }
                     )
                 }
-                .onChange(of: item.uid) { _, _ in
-                    loadLyrics(for: item)
-                }
-                .onAppear {
-                    loadLyrics(for: item)
+            }
+
+    // MARK: Apple Music iOS 26.1 Horizontal Swipe Gesture
+
+    private var horizontalSkipGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > abs(dy) * 1.35 else { return }
+                if dx < -55 && playback.hasNext {
+                    triggerTrackSkip(forward: true)
+                } else if dx > 55 && playback.hasPrevious {
+                    triggerTrackSkip(forward: false)
                 }
             }
+    }
+
+    private func triggerTrackSkip(forward: Bool) {
+        Haptics.light()
+        let nudge: CGFloat = forward ? -18 : 18
+        withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
+            trackNudgeX = nudge
         }
-        .offset(y: max(0, dragOffsetY))
-        .sheet(isPresented: $showEqSheet) {
-            EqSheetView()
-                .presentationDetents([.large])
+        if forward {
+            playback.next(manual: true)
+        } else {
+            playback.previous()
         }
-        .confirmationDialog("Visualization", isPresented: $showVizPicker, titleVisibility: .visible) {
-            Button("끄기") {
-                showViz = false
-                showLyrics = false
-                prefs.vizOn = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                trackNudgeX = 0
             }
-            ForEach(VisualizerMode.allCases) { m in
-                Button(m.label) {
-                    prefs.vizMode = m.rawValue
-                    prefs.vizOn = true
-                    showLyrics = false
-                    showViz = true
-                }
-            }
-            Button("가사") {
-                showViz = false
-                showLyrics = true
-            }
-            Button("취소", role: .cancel) {}
         }
     }
 
-    // MARK: Hero Frame (Artwork / Visualizer / Lyrics)
+    // MARK: Hero Frame (Artwork / Visualizer)
 
     @ViewBuilder
     private func heroFrame(item: QueueItem) -> some View {
         ZStack {
-            if showLyrics {
-                lyricsOverlay(item: item)
-                    .transition(.opacity)
-            } else if showViz && prefs.vizEnabled {
+            if showViz && prefs.vizEnabled {
                 VisualizationView(mode: vizMode, isPlaying: playback.isPlaying)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -448,6 +521,7 @@ struct NowPlayingView: View {
                     cornerRadius: 16,
                     onImageLoaded: { img in
                         withAnimation(.easeInOut(duration: 0.45)) {
+                            artImage = img
                             artBase = ArtworkPalette.extractBase(from: img)
                         }
                     }
@@ -462,7 +536,6 @@ struct NowPlayingView: View {
         .frame(maxWidth: 360)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !showLyrics else { return }
             if prefs.vizEnabled {
                 Haptics.selection()
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -475,80 +548,415 @@ struct NowPlayingView: View {
             Haptics.medium()
             showVizPicker = true
         }
-        .gesture(
-            DragGesture(minimumDistance: 28)
-                .onEnded { value in
-                    guard !showLyrics else { return }
-                    if value.translation.width < -65 && playback.hasNext {
-                        playback.next(manual: true)
-                    } else if value.translation.width > 65 && playback.hasPrevious {
-                        playback.previous()
-                    }
-                }
-        )
+        .gesture(horizontalSkipGesture)
     }
 
-    // MARK: Synced / Plain Lyrics Overlay
+    // MARK: Full-Screen Apple Music Lyrics Stage
 
     @ViewBuilder
-    private func lyricsOverlay(item: QueueItem) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.black.opacity(isDark ? 0.22 : 0.06))
+    private func appleMusicLyricsStage(item: QueueItem) -> some View {
+        VStack(spacing: 0) {
+            // Top drag handle & mini track header (tap to return, swipe down to dismiss, swipe left/right to skip)
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.white.opacity(0.36))
+                    .frame(width: 40, height: 5)
+                    .padding(.top, 10)
+                    .padding(.bottom, 12)
 
-            if lyricsLoading {
-                Text("가사를 불러오는 중…")
-                    .font(.system(size: 15.5))
-                    .foregroundStyle(colors.meta)
-            } else if !lyricsLines.isEmpty {
-                let currentIdx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
-                ScrollViewReader { lProxy in
-                    ScrollView(showsIndicators: false) {
-                        LazyVStack(alignment: .leading, spacing: 14) {
-                            ForEach(Array(lyricsLines.enumerated()), id: \.element.id) { idx, line in
-                                Text(line.text)
-                                    .font(.system(size: idx == currentIdx ? 22 : 18.5, weight: idx == currentIdx ? .bold : .medium))
-                                    .foregroundStyle(idx == currentIdx ? colors.lyricsCurrent : colors.lyricsOther)
-                                    .scaleEffect(idx == currentIdx ? 1.02 : 1.0, anchor: .leading)
-                                    .animation(.easeInOut(duration: 0.2), value: currentIdx)
-                                    .id(idx)
-                                    .onTapGesture {
-                                        Haptics.selection()
-                                        playback.seek(toMs: line.timeMs, immediate: true)
-                                    }
+                HStack(spacing: 12) {
+                    ShyniArtworkView(
+                        urlString: item.artworkUrl,
+                        localPath: item.artworkFile,
+                        title: item.title,
+                        cornerRadius: 8,
+                        onImageLoaded: { img in
+                            withAnimation(.easeInOut(duration: 0.45)) {
+                                artImage = img
+                                artBase = ArtworkPalette.extractBase(from: img)
                             }
                         }
-                        .padding(20)
-                    }
-                    .onChange(of: currentIdx) { _, newIdx in
-                        if newIdx >= 0 {
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                lProxy.scrollTo(newIdx, anchor: .center)
-                            }
-                        }
-                    }
-                }
-            } else if let raw = lyricsRaw, LrcParser.hasWords(raw) {
-                ScrollView(showsIndicators: false) {
-                    Text(LrcParser.plainText(raw))
-                        .font(.system(size: 19))
-                        .lineSpacing(6)
-                        .foregroundStyle(colors.lyricsCurrent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
-                }
-                .onTapGesture {
-                    withAnimation { showLyrics = false }
-                }
-            } else {
-                Text(lyricsUnavailable ? "가사가 없습니다" : "가사를 불러오지 못했습니다")
-                    .font(.system(size: 15.5))
-                    .foregroundStyle(colors.meta)
+                    )
+                    .frame(width: 50, height: 50)
+                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
                     .onTapGesture {
-                        withAnimation { showLyrics = false }
+                        Haptics.selection()
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                            showLyrics = false
+                        }
                     }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        MarqueeText(
+                            text: item.title,
+                            font: .system(size: 17.5, weight: .bold),
+                            color: .white
+                        )
+                        Text(item.artist.isEmpty ? item.album : item.artist)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.72))
+                            .lineLimit(1)
+                    }
+                    .offset(x: trackNudgeX)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        Haptics.selection()
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                            showLyrics = false
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    let liked = history.isLiked(originKey: item.originKey, lib: item.lib, itemId: item.itemId)
+                    Button {
+                        Haptics.medium()
+                        _ = history.toggleLike(track: item.toTrack())
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) {
+                            likeBounce = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                            likeBounce = false
+                        }
+                    } label: {
+                        Image(systemName: liked ? "heart.fill" : "heart")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(liked ? Color.white : Color.white.opacity(0.75))
+                            .scaleEffect(likeBounce ? 1.3 : 1.0)
+                            .frame(width: 36, height: 36)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 10)
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 20)
+                    .onChanged { value in
+                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) * 1.4 {
+                            dragOffsetY = value.translation.height * 0.65
+                        }
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        if dy > 100 || value.predictedEndTranslation.height > 240 {
+                            dismiss()
+                        } else if abs(dx) > abs(dy) * 1.35 && abs(dx) > 55 {
+                            if dx < 0 && playback.hasNext {
+                                triggerTrackSkip(forward: true)
+                            } else if dx > 0 && playback.hasPrevious {
+                                triggerTrackSkip(forward: false)
+                            }
+                        } else {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                dragOffsetY = 0
+                            }
+                        }
+                    }
+            )
+
+            // Full-height lyrics scroll area with Apple Music top/bottom fade & depth blur
+            GeometryReader { geo in
+                ZStack {
+                    if lyricsLoading {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                                .tint(.white)
+                                .scaleEffect(1.1)
+                            Text("가사를 불러오는 중…")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.72))
+                        }
+                    } else if !lyricsLines.isEmpty {
+                        let currentIdx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
+                        ScrollViewReader { lProxy in
+                            ScrollView(showsIndicators: false) {
+                                LazyVStack(alignment: .leading, spacing: 20) {
+                                    if currentIdx < 0 {
+                                        IntroDotsView(isPlaying: playback.isPlaying)
+                                            .padding(.bottom, 4)
+                                            .id(-1)
+                                            .onTapGesture {
+                                                Haptics.selection()
+                                                playback.seek(toMs: lyricsLines[0].timeMs, immediate: true)
+                                            }
+                                    }
+
+                                    ForEach(Array(lyricsLines.enumerated()), id: \.element.id) { idx, line in
+                                        let isActive = idx == currentIdx
+                                        let isPast = currentIdx >= 0 && idx < currentIdx
+                                        let dist = currentIdx >= 0 ? abs(idx - currentIdx) : idx + 1
+                                        let lineOpacity = appleLyricOpacity(
+                                            isActive: isActive,
+                                            isPast: isPast,
+                                            dist: dist,
+                                            hasActive: currentIdx >= 0
+                                        )
+                                        let blurRadius = appleLyricBlur(
+                                            dist: dist,
+                                            hasActive: currentIdx >= 0,
+                                            idx: idx
+                                        )
+
+                                        Text(line.text)
+                                            .font(.system(size: 27, weight: .bold))
+                                            .foregroundStyle(Color.white.opacity(lineOpacity))
+                                            .lineSpacing(3)
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .scaleEffect(isActive ? 1.02 : (isUserScrollingLyrics ? 0.98 : 0.94), anchor: .leading)
+                                            .blur(radius: blurRadius)
+                                            .shadow(color: isActive ? Color.white.opacity(0.24) : .clear, radius: 10)
+                                            .contentShape(Rectangle())
+                                            .animation(.spring(response: 0.36, dampingFraction: 0.84), value: currentIdx)
+                                            .animation(.easeOut(duration: 0.22), value: isUserScrollingLyrics)
+                                            .id(idx)
+                                            .onTapGesture {
+                                                Haptics.selection()
+                                                lyricsResumeTask?.cancel()
+                                                isUserScrollingLyrics = false
+                                                playback.seek(toMs: line.timeMs, immediate: true)
+                                            }
+                                    }
+                                }
+                                .padding(.horizontal, 26)
+                                .padding(.top, 24)
+                                .padding(.bottom, max(220, geo.size.height * 0.56))
+                            }
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 10)
+                                    .onChanged { _ in
+                                        if !isUserScrollingLyrics {
+                                            withAnimation(.easeOut(duration: 0.2)) {
+                                                isUserScrollingLyrics = true
+                                            }
+                                        }
+                                        lyricsResumeTask?.cancel()
+                                    }
+                                    .onEnded { _ in
+                                        lyricsResumeTask?.cancel()
+                                        lyricsResumeTask = Task { @MainActor in
+                                            try? await Task.sleep(nanoseconds: 3_500_000_000)
+                                            guard !Task.isCancelled else { return }
+                                            withAnimation(.easeInOut(duration: 0.35)) {
+                                                isUserScrollingLyrics = false
+                                            }
+                                            let idx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
+                                            if idx >= 0 {
+                                                withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
+                                                    lProxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.28))
+                                                }
+                                            }
+                                        }
+                                    }
+                            )
+                            .onChange(of: currentIdx) { _, newIdx in
+                                guard !isUserScrollingLyrics, newIdx >= 0 else { return }
+                                withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
+                                    lProxy.scrollTo(newIdx, anchor: UnitPoint(x: 0.5, y: 0.28))
+                                }
+                            }
+                            .task(id: lyricsLines.count) {
+                                let idx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
+                                if idx >= 0 {
+                                    try? await Task.sleep(nanoseconds: 80_000_000)
+                                    withAnimation(.spring(response: 0.45, dampingFraction: 0.88)) {
+                                        lProxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.28))
+                                    }
+                                }
+                            }
+                        }
+                    } else if let raw = lyricsRaw, LrcParser.hasWords(raw) {
+                        ScrollView(showsIndicators: false) {
+                            Text(LrcParser.plainText(raw))
+                                .font(.system(size: 22, weight: .semibold))
+                                .lineSpacing(9)
+                                .foregroundStyle(Color.white.opacity(0.92))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 26)
+                                .padding(.top, 26)
+                                .padding(.bottom, 64)
+                        }
+                    } else {
+                        VStack(spacing: 14) {
+                            Image(systemName: "quote.bubble")
+                                .font(.system(size: 36, weight: .light))
+                                .foregroundStyle(Color.white.opacity(0.42))
+                            Text(lyricsUnavailable ? "가사가 없습니다" : "가사를 불러오지 못했습니다")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.72))
+                            Button {
+                                withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                                    showLyrics = false
+                                }
+                            } label: {
+                                Text("앨범 커버로 돌아가기")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.18), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.08),
+                            .init(color: .black, location: 0.85),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+
+            // Compact Apple Music bottom controls over the blurred album background
+            VStack(spacing: 12) {
+                AppleMusicSeekBar(
+                    currentMs: isScrubbing ? scrubMs : playback.positionMs,
+                    durationMs: playback.durationMs,
+                    onEditingChanged: { editing, targetMs in
+                        isScrubbing = editing
+                        scrubMs = targetMs
+                        if !editing {
+                            playback.seek(toMs: targetMs, immediate: false)
+                        }
+                    }
+                )
+                .padding(.horizontal, 26)
+
+                HStack {
+                    Text(formatDurationMs(isScrubbing ? scrubMs : playback.positionMs))
+                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.66))
+                    Spacer()
+                    let remaining = max(0, playback.durationMs - (isScrubbing ? scrubMs : playback.positionMs))
+                    Text("-\(formatDurationMs(remaining))")
+                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.66))
+                }
+                .padding(.horizontal, 26)
+                .padding(.top, -8)
+
+                // Clean white Apple Music transport controls
+                HStack(spacing: 46) {
+                    Button {
+                        playback.previous()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        playback.togglePlayPause()
+                    } label: {
+                        ZStack {
+                            if playback.isBuffering {
+                                SpinnerRingView(color: .white, lineWidth: 3)
+                                    .frame(width: 56, height: 56)
+                            }
+                            Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 38, weight: .bold))
+                                .foregroundStyle(.white)
+                                .offset(x: playback.isPlaying ? 0 : 2)
+                        }
+                        .frame(width: 58, height: 58)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        playback.next(manual: true)
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 28, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(playback.hasNext ? 1 : 0.35))
+                            .frame(width: 48, height: 48)
+                    }
+                    .disabled(!playback.hasNext)
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+
+                // Bottom utility bar: Lyrics (highlighted pill) / AirPlay / EQ
+                HStack {
+                    Button {
+                        Haptics.selection()
+                        lyricsResumeTask?.cancel()
+                        isUserScrollingLyrics = false
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                            showLyrics = false
+                        }
+                    } label: {
+                        Image(systemName: "quote.bubble.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 34)
+                            .background(Color.white.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+
+                    AirPlayButton(tintColor: UIColor.white.withAlphaComponent(0.78))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+
+                    Button {
+                        Haptics.selection()
+                        showEqSheet = true
+                    } label: {
+                        Image(systemName: "slider.vertical.3")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(eq.enabled ? .white : Color.white.opacity(0.72))
+                            .frame(width: 42, height: 34)
+                            .background(eq.enabled ? Color.white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 26)
+                .padding(.top, 2)
+                .padding(.bottom, 16)
+            }
+            .padding(.top, 6)
         }
+    }
+
+    private func appleLyricOpacity(isActive: Bool, isPast: Bool, dist: Int, hasActive: Bool) -> Double {
+        if isUserScrollingLyrics {
+            return isActive ? 1.0 : 0.65
+        }
+        guard hasActive else {
+            return dist == 1 ? 0.68 : max(0.22, 0.55 - Double(dist - 1) * 0.1)
+        }
+        if isActive { return 1.0 }
+        let base: Double
+        switch dist {
+        case 1: base = 0.50
+        case 2: base = 0.34
+        case 3: base = 0.24
+        default: base = 0.16
+        }
+        return isPast ? max(0.14, base * 0.85) : base
+    }
+
+    private func appleLyricBlur(dist: Int, hasActive: Bool, idx: Int) -> CGFloat {
+        if isUserScrollingLyrics { return 0 }
+        guard hasActive else {
+            return idx <= 1 ? 0 : min(3.2, CGFloat(idx - 1) * 1.1)
+        }
+        if dist == 0 { return 0 }
+        return min(4.2, CGFloat(dist) * 1.15)
     }
 
     private func loadLyrics(for item: QueueItem) {
@@ -690,5 +1098,170 @@ private struct AirPlayButton: UIViewRepresentable {
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
         uiView.tintColor = tintColor
+    }
+}
+
+// MARK: Apple Music Animated Album-Color Backdrop
+
+private struct AppleMusicAlbumBackdrop: View {
+    let image: UIImage?
+    let baseColor: UIColor
+    let isAnimating: Bool
+
+    @State private var drift = false
+
+    private var baseGrad: (Color, Color, Color) {
+        ArtworkPalette.chromeColors(from: baseColor, dark: true)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let dim = max(w, h) * 1.18
+
+            ZStack {
+                LinearGradient(
+                    colors: [baseGrad.0, baseGrad.1, baseGrad.2],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: dim, height: dim)
+                        .rotationEffect(.degrees(drift ? 16 : -10))
+                        .offset(x: drift ? -w * 0.14 : w * 0.12, y: drift ? -h * 0.10 : h * 0.08)
+                        .scaleEffect(drift ? 1.18 : 1.04)
+                        .blur(radius: 68)
+                        .saturation(1.55)
+                        .opacity(0.92)
+                        .animation(
+                            isAnimating
+                                ? .easeInOut(duration: 16).repeatForever(autoreverses: true)
+                                : .easeOut(duration: 0.6),
+                            value: drift
+                        )
+
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: dim * 0.9, height: dim * 0.9)
+                        .rotationEffect(.degrees(drift ? -20 : 12))
+                        .offset(x: drift ? w * 0.16 : -w * 0.14, y: drift ? h * 0.18 : -h * 0.10)
+                        .scaleEffect(drift ? 1.08 : 1.24)
+                        .blur(radius: 88)
+                        .saturation(1.45)
+                        .opacity(0.68)
+                        .animation(
+                            isAnimating
+                                ? .easeInOut(duration: 21).repeatForever(autoreverses: true)
+                                : .easeOut(duration: 0.6),
+                            value: drift
+                        )
+                }
+
+                // Soft dark scrim so white Apple Music lyrics stay crisp even on bright white album covers
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.32), location: 0.0),
+                        .init(color: Color.black.opacity(0.18), location: 0.45),
+                        .init(color: Color.black.opacity(0.42), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .onAppear {
+            if isAnimating { drift = true }
+        }
+        .onChange(of: isAnimating) { _, playing in
+            if playing {
+                drift.toggle()
+            }
+        }
+    }
+}
+
+// MARK: Apple Music Slim Expanding SeekBar
+
+private struct AppleMusicSeekBar: View {
+    let currentMs: Int64
+    let durationMs: Int64
+    let onEditingChanged: (Bool, Int64) -> Void
+
+    @State private var isDragging = false
+
+    private var progress: CGFloat {
+        guard durationMs > 0 else { return 0 }
+        return CGFloat(max(0, min(1, Double(currentMs) / Double(durationMs))))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let barH: CGFloat = isDragging ? 9 : 5.5
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.26))
+                    .frame(height: barH)
+                Capsule()
+                    .fill(Color.white.opacity(isDragging ? 0.95 : 0.78))
+                    .frame(width: max(barH, w * progress), height: barH)
+            }
+            .frame(height: 22)
+            .contentShape(Rectangle())
+            .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isDragging)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        if !isDragging { isDragging = true }
+                        let frac = max(0, min(1, v.location.x / max(1, w)))
+                        onEditingChanged(true, Int64(Double(frac) * Double(durationMs)))
+                    }
+                    .onEnded { v in
+                        isDragging = false
+                        let frac = max(0, min(1, v.location.x / max(1, w)))
+                        onEditingChanged(false, Int64(Double(frac) * Double(durationMs)))
+                    }
+            )
+        }
+        .frame(height: 22)
+    }
+}
+
+// MARK: Apple Music Intro / Instrumental Dots
+
+private struct IntroDotsView: View {
+    let isPlaying: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(Color.white.opacity(pulse ? 0.9 : 0.32))
+                    .frame(width: 11, height: 11)
+                    .scaleEffect(pulse ? 1.15 : 0.85)
+                    .animation(
+                        isPlaying
+                            ? .easeInOut(duration: 0.75).repeatForever(autoreverses: true).delay(Double(i) * 0.18)
+                            : .default,
+                        value: pulse
+                    )
+            }
+        }
+        .padding(.vertical, 8)
+        .onAppear {
+            if isPlaying { pulse = true }
+        }
+        .onChange(of: isPlaying) { _, playing in
+            pulse = playing
+        }
     }
 }
