@@ -20,10 +20,15 @@ struct NowPlayingView: View {
     @State private var eq = EqController.shared
     @State private var history = HistoryStore.shared
 
+    private enum SwipeAxis { case none, horizontal, vertical }
+
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
     @State private var artImage: UIImage? = nil
     @State private var dragOffsetY: CGFloat = 0
-    @State private var trackNudgeX: CGFloat = 0
+    @State private var swipeOffsetX: CGFloat = 0
+    @State private var swipeAxis: SwipeAxis = .none
+    @State private var swipeHapticArmed = false
+    @State private var didJustSwipe = false
     @State private var isScrubbing = false
     @State private var scrubMs: Int64 = 0
     @State private var showEqSheet = false
@@ -44,72 +49,44 @@ struct NowPlayingView: View {
     private var isDark: Bool { colorScheme == .dark }
     private var preset: AppThemePreset { ShyniTheme.activePreset }
     private var colors: NpColors { activeColors }
-    private var gradStops: (Color, Color, Color) {
-        ArtworkPalette.chromeColors(from: artBase, dark: isDark)
-    }
 
     private var vizMode: VisualizerMode {
         VisualizerMode(rawValue: prefs.vizMode) ?? .bars
     }
 
     @ViewBuilder
-    private var nowPlayingBackdrop: some View {
+    private var themeAtmosphereOverlay: some View {
         switch preset {
         case .shyniamp:
-            // Classic Shyniamp full 3-stop album-art adaptive gradient
+            EmptyView()
+        case .apple:
             LinearGradient(
-                colors: [gradStops.0, gradStops.1, gradStops.2],
+                colors: [ShyniTheme.accent.opacity(0.14), .clear],
+                startPoint: .top,
+                endPoint: UnitPoint(x: 0.5, y: 0.42)
+            )
+        case .spotify:
+            LinearGradient(
+                colors: [.clear, Color(hex: 0x121212).opacity(0.62)],
+                startPoint: UnitPoint(x: 0.5, y: 0.28),
+                endPoint: .bottom
+            )
+        case .tidal:
+            RadialGradient(
+                colors: [ShyniTheme.accent.opacity(0.18), .clear],
+                center: .top,
+                startRadius: 10,
+                endRadius: 380
+            )
+        case .youtube:
+            LinearGradient(
+                colors: [ShyniTheme.accent.opacity(0.20), .clear, Color.black.opacity(0.28)],
                 startPoint: .top,
                 endPoint: .bottom
             )
-        case .apple:
-            // Apple Music: full-bleed animated blurred album-color background (shared by Now Playing & Lyrics!)
-            AppleMusicAlbumBackdrop(image: artImage, baseColor: artBase, isAnimating: playback.isPlaying)
-        case .spotify:
-            // Iconic Spotify: album tint fading smoothly into signature deep charcoal #121212 (or crisp white)
-            ZStack {
-                ShyniTheme.bg
-                LinearGradient(
-                    colors: [gradStops.0.opacity(isDark ? 0.92 : 0.65), ShyniTheme.bg.opacity(0.95), ShyniTheme.bg],
-                    startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.62)
-                )
-                RadialGradient(
-                    colors: [ShyniTheme.accent.opacity(isDark ? 0.14 : 0.08), .clear],
-                    center: .bottom,
-                    startRadius: 20,
-                    endRadius: 360
-                )
-            }
-        case .tidal:
-            // Tidal HiFi: razor-sharp OLED black/white with subtle electric cyan top aura
-            ZStack {
-                ShyniTheme.bg
-                RadialGradient(
-                    colors: [ShyniTheme.accent.opacity(isDark ? 0.24 : 0.16), .clear],
-                    center: .top,
-                    startRadius: 10,
-                    endRadius: 420
-                )
-            }
-        case .youtube:
-            // YouTube Music: deep clean stage with vivid red top vignette
-            ZStack {
-                ShyniTheme.bg
-                LinearGradient(
-                    colors: [ShyniTheme.accent.opacity(isDark ? 0.32 : 0.18), ShyniTheme.bg.opacity(0.96), ShyniTheme.bg],
-                    startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.55)
-                )
-            }
         case .midnight:
-            // Midnight Purple: twilight indigo -> electric violet nebula
             LinearGradient(
-                colors: [
-                    Color(hex: isDark ? 0x2E1A5E : 0xEDE5FF),
-                    Color(hex: isDark ? 0x160D30 : 0xF5F0FF),
-                    ShyniTheme.bg
-                ],
+                colors: [Color(hex: 0x2E1A5E).opacity(0.32), .clear, Color(hex: 0x120A26).opacity(0.40)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -117,26 +94,28 @@ struct NowPlayingView: View {
     }
 
     private var useDarkAlbumChrome: Bool {
-        showLyrics || preset == .apple || isDark
+        true
     }
 
     private var activeColors: NpColors {
-        NpColors(isLight: !useDarkAlbumChrome)
+        NpColors(isLight: false)
     }
 
     var body: some View {
         ZStack {
-            Group {
-                if showLyrics {
-                    AppleMusicAlbumBackdrop(image: artImage, baseColor: artBase, isAnimating: playback.isPlaying)
-                } else {
-                    nowPlayingBackdrop
+            // Living animated blurred album-artwork background shared seamlessly by BOTH Now Playing & Lyrics
+            AppleMusicAlbumBackdrop(image: artImage, baseColor: artBase, isAnimating: playback.isPlaying)
+                .ignoresSafeArea()
+                .overlay {
+                    if !showLyrics {
+                        themeAtmosphereOverlay
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.45), value: artBase)
-            .animation(.easeInOut(duration: 0.35), value: showLyrics)
-            .animation(.easeInOut(duration: 0.3), value: prefs.themePreset)
+                .animation(.easeInOut(duration: 0.45), value: artBase)
+                .animation(.easeInOut(duration: 0.35), value: showLyrics)
+                .animation(.easeInOut(duration: 0.3), value: prefs.themePreset)
 
             if let item = playback.currentItem {
                 Group {
@@ -260,11 +239,11 @@ struct NowPlayingView: View {
                         }
                         .padding(.top, 4)
                     }
-                    .offset(x: trackNudgeX)
+                    .offset(x: swipeOffsetX)
+                    .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
                     .padding(.horizontal, 26)
                     .padding(.bottom, 16)
                     .contentShape(Rectangle())
-                    .gesture(horizontalSkipGesture)
 
                             // Error banner (tap to retry)
                             if let err = playback.errorMessage {
@@ -450,55 +429,110 @@ struct NowPlayingView: View {
                         }
                     }
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 24)
+                        DragGesture(minimumDistance: 10, coordinateSpace: .local)
                             .onChanged { value in
-                                if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) * 1.4 {
-                                    dragOffsetY = value.translation.height * 0.65
-                                }
+                                handleUnifiedDragChanged(value, allowVerticalDismiss: true)
                             }
                             .onEnded { value in
-                                if value.translation.height > 110 || value.predictedEndTranslation.height > 260 {
-                                    dismiss()
-                                } else {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                        dragOffsetY = 0
-                                    }
-                                }
+                                handleUnifiedDragEnded(value, allowVerticalDismiss: true)
                             }
                     )
                 }
             }
 
-    // MARK: Apple Music iOS 26.1 Horizontal Swipe Gesture
+    // MARK: Unified Axis-Locked Swipe (Dismiss + Live Horizontal Track Skip)
 
-    private var horizontalSkipGesture: some Gesture {
-        DragGesture(minimumDistance: 24)
-            .onEnded { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dx) > abs(dy) * 1.35 else { return }
-                if dx < -55 && playback.hasNext {
-                    triggerTrackSkip(forward: true)
-                } else if dx > 55 && playback.hasPrevious {
-                    triggerTrackSkip(forward: false)
+    private func dampedSwipeX(_ dx: CGFloat) -> CGFloat {
+        let sign: CGFloat = dx >= 0 ? 1 : -1
+        let mag = abs(dx)
+        if mag <= 75 { return sign * mag * 0.62 }
+        return sign * (75 * 0.62 + (mag - 75) * 0.22)
+    }
+
+    private func handleUnifiedDragChanged(_ value: DragGesture.Value, allowVerticalDismiss: Bool) {
+        guard !isScrubbing else { return }
+        let dx = value.translation.width
+        let dy = value.translation.height
+
+        if swipeAxis == .none {
+            if abs(dx) > 10 && abs(dx) > abs(dy) * 1.15 {
+                swipeAxis = .horizontal
+            } else if allowVerticalDismiss && dy > 10 && dy > abs(dx) * 1.25 {
+                swipeAxis = .vertical
+            } else {
+                return
+            }
+        }
+
+        if swipeAxis == .horizontal {
+            swipeOffsetX = dampedSwipeX(dx)
+            let canGoForward = dx < 0 && playback.hasNext
+            let canGoBack = dx > 0 && !playback.queue.isEmpty
+            if (canGoForward || canGoBack) && abs(dx) >= 44 && !swipeHapticArmed {
+                swipeHapticArmed = true
+                Haptics.selection()
+            } else if abs(dx) < 36 && swipeHapticArmed {
+                swipeHapticArmed = false
+            }
+        } else if swipeAxis == .vertical && dy > 0 {
+            dragOffsetY = dy * 0.65
+        }
+    }
+
+    private func handleUnifiedDragEnded(_ value: DragGesture.Value, allowVerticalDismiss: Bool) {
+        let dx = value.translation.width
+        let dy = value.translation.height
+        let predictedDx = value.predictedEndTranslation.width
+        let predictedDy = value.predictedEndTranslation.height
+        let axis = swipeAxis
+
+        swipeAxis = .none
+        swipeHapticArmed = false
+
+        if axis == .horizontal {
+            didJustSwipe = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                didJustSwipe = false
+            }
+            if (dx < -44 || predictedDx < -140) && playback.hasNext {
+                triggerTrackSkip(forward: true)
+            } else if (dx > 44 || predictedDx > 140) && !playback.queue.isEmpty {
+                triggerTrackSkip(forward: false)
+            } else {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                    swipeOffsetX = 0
                 }
             }
+        } else if axis == .vertical && allowVerticalDismiss {
+            if dy > 110 || predictedDy > 260 {
+                dismiss()
+            } else {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                    dragOffsetY = 0
+                }
+            }
+        } else if swipeOffsetX != 0 || dragOffsetY != 0 {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                swipeOffsetX = 0
+                dragOffsetY = 0
+            }
+        }
     }
 
     private func triggerTrackSkip(forward: Bool) {
         Haptics.light()
-        let nudge: CGFloat = forward ? -18 : 18
-        withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
-            trackNudgeX = nudge
+        let nudge: CGFloat = forward ? -34 : 34
+        withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
+            swipeOffsetX = nudge
         }
         if forward {
             playback.next(manual: true)
         } else {
             playback.previous()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                trackNudgeX = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+                swipeOffsetX = 0
             }
         }
     }
@@ -508,34 +542,63 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func heroFrame(item: QueueItem) -> some View {
         ZStack {
-            if showViz && prefs.vizEnabled {
-                VisualizationView(mode: vizMode, isPlaying: playback.isPlaying)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .transition(.opacity)
-            } else {
-                ShyniArtworkView(
-                    urlString: item.artworkUrl,
-                    localPath: item.artworkFile,
-                    title: item.title,
-                    cornerRadius: 16,
-                    onImageLoaded: { img in
-                        withAnimation(.easeInOut(duration: 0.45)) {
-                            artImage = img
-                            artBase = ArtworkPalette.extractBase(from: img)
-                        }
+            // Subtle side peek indicator when swiping horizontally
+            if abs(swipeOffsetX) > 14 {
+                HStack {
+                    if swipeOffsetX > 0 {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white.opacity(min(0.95, abs(swipeOffsetX) / 48.0)))
+                            .padding(12)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .padding(.leading, 8)
+                        Spacer()
+                    } else {
+                        Spacer()
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white.opacity(min(0.95, abs(swipeOffsetX) / 48.0)))
+                            .padding(12)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .padding(.trailing, 8)
                     }
-                )
-                .shadow(color: .black.opacity(playback.isPlaying ? 0.42 : 0.24), radius: playback.isPlaying ? 26 : 14, y: playback.isPlaying ? 16 : 8)
-                .scaleEffect(playback.isPlaying ? 1.0 : 0.88)
-                .animation(.spring(response: 0.45, dampingFraction: 0.72), value: playback.isPlaying)
-                .transition(.opacity)
+                }
+                .allowsHitTesting(false)
             }
+
+            Group {
+                if showViz && prefs.vizEnabled {
+                    VisualizationView(mode: vizMode, isPlaying: playback.isPlaying)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .transition(.opacity)
+                } else {
+                    ShyniArtworkView(
+                        urlString: item.artworkUrl,
+                        localPath: item.artworkFile,
+                        title: item.title,
+                        cornerRadius: 16,
+                        onImageLoaded: { img in
+                            withAnimation(.easeInOut(duration: 0.45)) {
+                                artImage = img
+                                artBase = ArtworkPalette.extractBase(from: img)
+                            }
+                        }
+                    )
+                    .shadow(color: .black.opacity(playback.isPlaying ? 0.42 : 0.24), radius: playback.isPlaying ? 26 : 14, y: playback.isPlaying ? 16 : 8)
+                    .scaleEffect(playback.isPlaying ? 1.0 : 0.88)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.72), value: playback.isPlaying)
+                    .transition(.opacity)
+                }
+            }
+            .offset(x: swipeOffsetX)
+            .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 360)
         .contentShape(Rectangle())
         .onTapGesture {
+            guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
             if prefs.vizEnabled {
                 Haptics.selection()
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -545,10 +608,10 @@ struct NowPlayingView: View {
             }
         }
         .onLongPressGesture(minimumDuration: 0.45) {
+            guard swipeAxis == .none && abs(swipeOffsetX) < 6 else { return }
             Haptics.medium()
             showVizPicker = true
         }
-        .gesture(horizontalSkipGesture)
     }
 
     // MARK: Full-Screen Apple Music Lyrics Stage
@@ -565,41 +628,39 @@ struct NowPlayingView: View {
                     .padding(.bottom, 12)
 
                 HStack(spacing: 12) {
-                    ShyniArtworkView(
-                        urlString: item.artworkUrl,
-                        localPath: item.artworkFile,
-                        title: item.title,
-                        cornerRadius: 8,
-                        onImageLoaded: { img in
-                            withAnimation(.easeInOut(duration: 0.45)) {
-                                artImage = img
-                                artBase = ArtworkPalette.extractBase(from: img)
+                    HStack(spacing: 12) {
+                        ShyniArtworkView(
+                            urlString: item.artworkUrl,
+                            localPath: item.artworkFile,
+                            title: item.title,
+                            cornerRadius: 8,
+                            onImageLoaded: { img in
+                                withAnimation(.easeInOut(duration: 0.45)) {
+                                    artImage = img
+                                    artBase = ArtworkPalette.extractBase(from: img)
+                                }
                             }
-                        }
-                    )
-                    .frame(width: 50, height: 50)
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-                    .onTapGesture {
-                        Haptics.selection()
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
-                            showLyrics = false
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        MarqueeText(
-                            text: item.title,
-                            font: .system(size: 17.5, weight: .bold),
-                            color: .white
                         )
-                        Text(item.artist.isEmpty ? item.album : item.artist)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.72))
-                            .lineLimit(1)
+                        .frame(width: 50, height: 50)
+                        .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            MarqueeText(
+                                text: item.title,
+                                font: .system(size: 17.5, weight: .bold),
+                                color: .white
+                            )
+                            Text(item.artist.isEmpty ? item.album : item.artist)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.72))
+                                .lineLimit(1)
+                        }
                     }
-                    .offset(x: trackNudgeX)
+                    .offset(x: swipeOffsetX * 0.75)
+                    .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
                     .contentShape(Rectangle())
                     .onTapGesture {
+                        guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
                         Haptics.selection()
                         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                             showLyrics = false
@@ -632,29 +693,13 @@ struct NowPlayingView: View {
                 .padding(.bottom, 10)
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 20)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .local)
                     .onChanged { value in
-                        if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) * 1.4 {
-                            dragOffsetY = value.translation.height * 0.65
-                        }
+                        handleUnifiedDragChanged(value, allowVerticalDismiss: true)
                     }
                     .onEnded { value in
-                        let dx = value.translation.width
-                        let dy = value.translation.height
-                        if dy > 100 || value.predictedEndTranslation.height > 240 {
-                            dismiss()
-                        } else if abs(dx) > abs(dy) * 1.35 && abs(dx) > 55 {
-                            if dx < 0 && playback.hasNext {
-                                triggerTrackSkip(forward: true)
-                            } else if dx > 0 && playback.hasPrevious {
-                                triggerTrackSkip(forward: false)
-                            }
-                        } else {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                dragOffsetY = 0
-                            }
-                        }
+                        handleUnifiedDragEnded(value, allowVerticalDismiss: true)
                     }
             )
 
@@ -1128,39 +1173,44 @@ private struct AppleMusicAlbumBackdrop: View {
                 )
 
                 if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: dim, height: dim)
-                        .rotationEffect(.degrees(drift ? 16 : -10))
-                        .offset(x: drift ? -w * 0.14 : w * 0.12, y: drift ? -h * 0.10 : h * 0.08)
-                        .scaleEffect(drift ? 1.18 : 1.04)
-                        .blur(radius: 68)
-                        .saturation(1.55)
-                        .opacity(0.92)
-                        .animation(
-                            isAnimating
-                                ? .easeInOut(duration: 16).repeatForever(autoreverses: true)
-                                : .easeOut(duration: 0.6),
-                            value: drift
-                        )
+                    ZStack {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: dim, height: dim)
+                            .rotationEffect(.degrees(drift ? 16 : -10))
+                            .offset(x: drift ? -w * 0.14 : w * 0.12, y: drift ? -h * 0.10 : h * 0.08)
+                            .scaleEffect(drift ? 1.18 : 1.04)
+                            .blur(radius: 68)
+                            .saturation(1.55)
+                            .opacity(0.92)
+                            .animation(
+                                isAnimating
+                                    ? .easeInOut(duration: 16).repeatForever(autoreverses: true)
+                                    : .easeOut(duration: 0.6),
+                                value: drift
+                            )
 
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: dim * 0.9, height: dim * 0.9)
-                        .rotationEffect(.degrees(drift ? -20 : 12))
-                        .offset(x: drift ? w * 0.16 : -w * 0.14, y: drift ? h * 0.18 : -h * 0.10)
-                        .scaleEffect(drift ? 1.08 : 1.24)
-                        .blur(radius: 88)
-                        .saturation(1.45)
-                        .opacity(0.68)
-                        .animation(
-                            isAnimating
-                                ? .easeInOut(duration: 21).repeatForever(autoreverses: true)
-                                : .easeOut(duration: 0.6),
-                            value: drift
-                        )
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: dim * 0.9, height: dim * 0.9)
+                            .rotationEffect(.degrees(drift ? -20 : 12))
+                            .offset(x: drift ? w * 0.16 : -w * 0.14, y: drift ? h * 0.18 : -h * 0.10)
+                            .scaleEffect(drift ? 1.08 : 1.24)
+                            .blur(radius: 88)
+                            .saturation(1.45)
+                            .opacity(0.68)
+                            .animation(
+                                isAnimating
+                                    ? .easeInOut(duration: 21).repeatForever(autoreverses: true)
+                                    : .easeOut(duration: 0.6),
+                                value: drift
+                            )
+                    }
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
+                    .animation(.easeInOut(duration: 0.55), value: ObjectIdentifier(image))
                 }
 
                 // Soft dark scrim so white Apple Music lyrics stay crisp even on bright white album covers

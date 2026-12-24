@@ -32,10 +32,18 @@ final class PlaybackManager {
     }
     var hasNext: Bool {
         if repeatMode == .all && !queue.isEmpty { return true }
+        if shuffleEnabled && shuffledOrder.count == queue.count,
+           let pos = shuffledOrder.firstIndex(of: currentIndex) {
+            return pos + 1 < shuffledOrder.count
+        }
         return currentIndex + 1 < queue.count
     }
     var hasPrevious: Bool {
         if repeatMode == .all && !queue.isEmpty { return true }
+        if shuffleEnabled && shuffledOrder.count == queue.count,
+           let pos = shuffledOrder.firstIndex(of: currentIndex) {
+            return pos > 0
+        }
         return currentIndex > 0
     }
     var prevItems: [(offset: Int, item: QueueItem)] {

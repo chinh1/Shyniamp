@@ -208,6 +208,9 @@ private struct FloatingMiniPlayer: View {
     @State private var playback = PlaybackManager.shared
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
     @State private var swipeOffsetX: CGFloat = 0
+    @State private var swipeHapticArmed = false
+    @State private var didJustSwipe = false
+    @State private var miniDragAxis: Int = 0 // 0 none, 1 horizontal, 2 vertical
     @Environment(\.colorScheme) private var colorScheme
 
     private var progress: Double {
@@ -260,7 +263,8 @@ private struct FloatingMiniPlayer: View {
                         .foregroundStyle(ShyniTheme.text2)
                         .lineLimit(1)
                 }
-                .offset(x: swipeOffsetX)
+                .offset(x: swipeOffsetX * 0.72)
+                .opacity(1.0 - min(0.35, abs(swipeOffsetX) / 140.0))
 
                 Spacer(minLength: 4)
 
@@ -295,6 +299,7 @@ private struct FloatingMiniPlayer: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
+            .clipped()
         }
         .background {
             ZStack {
@@ -311,40 +316,83 @@ private struct FloatingMiniPlayer: View {
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 16, y: 6)
         .contentShape(Rectangle())
         .onTapGesture {
+            guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
             Haptics.light()
             playback.showNowPlaying = true
         }
-        .gesture(
-            DragGesture(minimumDistance: 20)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                .onChanged { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if miniDragAxis == 0 {
+                        if abs(dx) > 8 && abs(dx) > abs(dy) * 1.15 {
+                            miniDragAxis = 1
+                        } else if dy < -10 && abs(dy) > abs(dx) * 1.2 {
+                            miniDragAxis = 2
+                        } else {
+                            return
+                        }
+                    }
+                    if miniDragAxis == 1 {
+                        let sign: CGFloat = dx >= 0 ? 1 : -1
+                        let mag = abs(dx)
+                        swipeOffsetX = sign * (mag <= 60 ? mag * 0.65 : 60 * 0.65 + (mag - 60) * 0.22)
+                        let canGo = (dx < 0 && playback.hasNext) || (dx > 0 && !playback.queue.isEmpty)
+                        if canGo && mag >= 42 && !swipeHapticArmed {
+                            swipeHapticArmed = true
+                            Haptics.selection()
+                        } else if mag < 34 && swipeHapticArmed {
+                            swipeHapticArmed = false
+                        }
+                    }
+                }
                 .onEnded { value in
                     let dx = value.translation.width
                     let dy = value.translation.height
-                    if dy < -35 && abs(dy) > abs(dx) * 1.2 {
+                    let predictedDx = value.predictedEndTranslation.width
+                    let axis = miniDragAxis
+                    miniDragAxis = 0
+                    swipeHapticArmed = false
+
+                    if axis == 2 || (axis == 0 && dy < -35 && abs(dy) > abs(dx) * 1.2) {
                         Haptics.light()
                         playback.showNowPlaying = true
-                    } else if abs(dx) > abs(dy) * 1.3 && abs(dx) > 55 {
-                        if dx < 0 && playback.hasNext {
+                    } else if axis == 1 {
+                        didJustSwipe = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                            didJustSwipe = false
+                        }
+                        if (dx < -42 || predictedDx < -130) && playback.hasNext {
                             Haptics.light()
-                            withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
-                                swipeOffsetX = -16
+                            withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
+                                swipeOffsetX = -32
                             }
                             playback.next(manual: true)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
                                     swipeOffsetX = 0
                                 }
                             }
-                        } else if dx > 0 && playback.hasPrevious {
+                        } else if (dx > 42 || predictedDx > 130) && !playback.queue.isEmpty {
                             Haptics.light()
-                            withAnimation(.spring(response: 0.16, dampingFraction: 0.85)) {
-                                swipeOffsetX = 16
+                            withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
+                                swipeOffsetX = 32
                             }
                             playback.previous()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
                                     swipeOffsetX = 0
                                 }
                             }
+                        } else {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                swipeOffsetX = 0
+                            }
+                        }
+                    } else if swipeOffsetX != 0 {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            swipeOffsetX = 0
                         }
                     }
                 }
