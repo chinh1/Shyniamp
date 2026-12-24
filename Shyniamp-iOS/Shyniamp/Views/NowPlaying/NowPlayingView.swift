@@ -46,6 +46,13 @@ struct NowPlayingView: View {
     @State private var isUserScrollingLyrics = false
     @State private var lyricsResumeTask: Task<Void, Never>? = nil
 
+    // Lyrics translation state (Apple Music-style Korean subtitles underneath lyrics)
+    @State private var translatedLines: [Int: String] = [:]
+    @State private var translationLoading = false
+    @State private var translationAlreadyKorean = false
+    @State private var translationNotice: String? = nil
+    @State private var translateTask: Task<Void, Never>? = nil
+
     private var isDark: Bool { colorScheme == .dark }
     private var preset: AppThemePreset { ShyniTheme.activePreset }
     private var colors: NpColors { activeColors }
@@ -746,25 +753,36 @@ struct NowPlayingView: View {
                                             idx: idx
                                         )
 
-                                        Text(line.text)
-                                            .font(.system(size: 27, weight: .bold))
-                                            .foregroundStyle(Color.white.opacity(lineOpacity))
-                                            .lineSpacing(3)
-                                            .multilineTextAlignment(.leading)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .scaleEffect(isActive ? 1.02 : (isUserScrollingLyrics ? 0.98 : 0.94), anchor: .leading)
-                                            .blur(radius: blurRadius)
-                                            .shadow(color: isActive ? Color.white.opacity(0.24) : .clear, radius: 10)
-                                            .contentShape(Rectangle())
-                                            .animation(.spring(response: 0.36, dampingFraction: 0.84), value: currentIdx)
-                                            .animation(.easeOut(duration: 0.22), value: isUserScrollingLyrics)
-                                            .id(idx)
-                                            .onTapGesture {
-                                                Haptics.selection()
-                                                lyricsResumeTask?.cancel()
-                                                isUserScrollingLyrics = false
-                                                playback.seek(toMs: line.timeMs, immediate: true)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(line.text)
+                                                .font(.system(size: 27, weight: .bold))
+                                                .foregroundStyle(Color.white.opacity(lineOpacity))
+                                                .lineSpacing(3)
+
+                                            if prefs.lyricsTranslateOn, let tr = translatedLines[idx], !tr.isEmpty {
+                                                Text(tr)
+                                                    .font(.system(size: 16.5, weight: .semibold))
+                                                    .foregroundStyle(Color.white.opacity(isActive ? 0.78 : max(0.14, lineOpacity * 0.78)))
+                                                    .lineSpacing(2)
+                                                    .transition(.opacity.combined(with: .move(edge: .top)))
                                             }
+                                        }
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .scaleEffect(isActive ? 1.02 : (isUserScrollingLyrics ? 0.98 : 0.94), anchor: .leading)
+                                        .blur(radius: blurRadius)
+                                        .shadow(color: isActive ? Color.white.opacity(0.24) : .clear, radius: 10)
+                                        .contentShape(Rectangle())
+                                        .animation(.spring(response: 0.36, dampingFraction: 0.84), value: currentIdx)
+                                        .animation(.easeOut(duration: 0.22), value: isUserScrollingLyrics)
+                                        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: prefs.lyricsTranslateOn)
+                                        .id(idx)
+                                        .onTapGesture {
+                                            Haptics.selection()
+                                            lyricsResumeTask?.cancel()
+                                            isUserScrollingLyrics = false
+                                            playback.seek(toMs: line.timeMs, immediate: true)
+                                        }
                                     }
                                 }
                                 .padding(.horizontal, 26)
@@ -815,15 +833,32 @@ struct NowPlayingView: View {
                             }
                         }
                     } else if let raw = lyricsRaw, LrcParser.hasWords(raw) {
+                        let plainRows = plainLyricRows(raw)
                         ScrollView(showsIndicators: false) {
-                            Text(LrcParser.plainText(raw))
-                                .font(.system(size: 22, weight: .semibold))
-                                .lineSpacing(9)
-                                .foregroundStyle(Color.white.opacity(0.92))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 26)
-                                .padding(.top, 26)
-                                .padding(.bottom, 64)
+                            LazyVStack(alignment: .leading, spacing: 14) {
+                                ForEach(Array(plainRows.enumerated()), id: \.offset) { idx, row in
+                                    if row.isEmpty {
+                                        Spacer().frame(height: 8)
+                                    } else {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(row)
+                                                .font(.system(size: 21.5, weight: .semibold))
+                                                .foregroundStyle(Color.white.opacity(0.92))
+                                            if prefs.lyricsTranslateOn, let tr = translatedLines[idx], !tr.isEmpty {
+                                                Text(tr)
+                                                    .font(.system(size: 16, weight: .medium))
+                                                    .foregroundStyle(Color.white.opacity(0.68))
+                                                    .transition(.opacity)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 26)
+                            .padding(.top, 26)
+                            .padding(.bottom, 64)
+                            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: prefs.lyricsTranslateOn)
                         }
                     } else {
                         VStack(spacing: 14) {
@@ -847,6 +882,23 @@ struct NowPlayingView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    }
+
+                    // Transient inline status pill (e.g. "이미 한국어 가사입니다" / error notice)
+                    if let notice = translationNotice {
+                        VStack {
+                            Spacer()
+                            Text(notice)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.75))
+                                .padding(.bottom, 14)
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .mask(
@@ -933,8 +985,53 @@ struct NowPlayingView: View {
                 }
                 .padding(.top, 2)
 
-                // Bottom utility bar: Lyrics (highlighted pill) / AirPlay / EQ
+                // Bottom utility bar: Translation / EQ / AirPlay / Lyrics (highlighted pill)
                 HStack {
+                    Button {
+                        toggleLyricsTranslation(for: item)
+                    } label: {
+                        ZStack {
+                            if translationLoading {
+                                ProgressView()
+                                    .tint(.white)
+                                    .scaleEffect(0.75)
+                            } else {
+                                translationIconView
+                                    .font(.system(size: 17.5, weight: .semibold))
+                                    .foregroundStyle(prefs.lyricsTranslateOn ? .white : Color.white.opacity(translationAlreadyKorean ? 0.38 : 0.78))
+                            }
+                        }
+                        .frame(width: 42, height: 34)
+                        .background(
+                            (prefs.lyricsTranslateOn && !translationAlreadyKorean) || translationLoading
+                                ? Color.white.opacity(0.28)
+                                : .clear,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                    }
+                    .disabled(lyricsLoading || (lyricsLines.isEmpty && (lyricsRaw.map { !LrcParser.hasWords($0) } ?? true)))
+                    .opacity(lyricsLoading || (lyricsLines.isEmpty && (lyricsRaw.map { !LrcParser.hasWords($0) } ?? true)) ? 0.35 : 1.0)
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("가사 번역")
+
+                    Button {
+                        Haptics.selection()
+                        showEqSheet = true
+                    } label: {
+                        Image(systemName: "slider.vertical.3")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(eq.enabled ? .white : Color.white.opacity(0.72))
+                            .frame(width: 42, height: 34)
+                            .background(eq.enabled ? Color.white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+
+                    AirPlayButton(tintColor: UIColor.white.withAlphaComponent(0.78))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+
                     Button {
                         Haptics.selection()
                         lyricsResumeTask?.cancel()
@@ -948,23 +1045,6 @@ struct NowPlayingView: View {
                             .foregroundStyle(.white)
                             .frame(width: 42, height: 34)
                             .background(Color.white.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity)
-
-                    AirPlayButton(tintColor: UIColor.white.withAlphaComponent(0.78))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-
-                    Button {
-                        Haptics.selection()
-                        showEqSheet = true
-                    } label: {
-                        Image(systemName: "slider.vertical.3")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(eq.enabled ? .white : Color.white.opacity(0.72))
-                            .frame(width: 42, height: 34)
-                            .background(eq.enabled ? Color.white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
@@ -1004,12 +1084,132 @@ struct NowPlayingView: View {
         return min(4.2, CGFloat(dist) * 1.15)
     }
 
+    // MARK: Lyrics Translation Helpers
+
+    @ViewBuilder
+    private var translationIconView: some View {
+        if #available(iOS 17.4, *) {
+            Image(systemName: "translate")
+        } else {
+            Image(systemName: "character.bubble")
+        }
+    }
+
+    private func plainLyricRows(_ raw: String) -> [String] {
+        LrcParser.plainText(raw).components(separatedBy: .newlines).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    private func currentLyricTextLines() -> [String] {
+        if !lyricsLines.isEmpty {
+            return lyricsLines.map(\.text)
+        }
+        if let raw = lyricsRaw, LrcParser.hasWords(raw) {
+            return plainLyricRows(raw)
+        }
+        return []
+    }
+
+    private func toggleLyricsTranslation(for item: QueueItem) {
+        Haptics.selection()
+        if prefs.lyricsTranslateOn {
+            translateTask?.cancel()
+            translationLoading = false
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                prefs.lyricsTranslateOn = false
+            }
+            return
+        }
+
+        let lines = currentLyricTextLines()
+        guard !lines.isEmpty else { return }
+        if LyricsTranslator.isMostlyKorean(lines) {
+            translationAlreadyKorean = true
+            showTransientTranslationNotice("이미 한국어 가사입니다")
+            return
+        }
+
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            prefs.lyricsTranslateOn = true
+        }
+        ensureTranslationLoaded(for: item, userInitiated: true)
+    }
+
+    private func ensureTranslationLoaded(for item: QueueItem, userInitiated: Bool) {
+        guard prefs.lyricsTranslateOn else { return }
+        let lines = currentLyricTextLines()
+        guard !lines.isEmpty else { return }
+
+        if LyricsTranslator.isMostlyKorean(lines) {
+            translationAlreadyKorean = true
+            translatedLines = [:]
+            translationLoading = false
+            if userInitiated {
+                showTransientTranslationNotice("이미 한국어 가사입니다")
+            }
+            return
+        }
+
+        let expectedKey = item.trackIdentity
+        translationAlreadyKorean = false
+        translateTask?.cancel()
+        translationLoading = true
+
+        translateTask = Task {
+            let status = await LyricsTranslator.shared.translateToKorean(trackKey: expectedKey, lines: lines)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard self.lastLyricsTrackKey == expectedKey else { return }
+                self.translationLoading = false
+                switch status {
+                case .translated(let map):
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        self.translatedLines = map
+                    }
+                    self.translationAlreadyKorean = map.isEmpty
+                    if map.isEmpty && userInitiated {
+                        self.showTransientTranslationNotice("번역할 외국어 가사가 없습니다")
+                    }
+                case .alreadyKorean:
+                    self.translatedLines = [:]
+                    self.translationAlreadyKorean = true
+                    if userInitiated {
+                        self.showTransientTranslationNotice("이미 한국어 가사입니다")
+                    }
+                case .failed(let msg):
+                    if userInitiated && msg != "cancelled" {
+                        self.showTransientTranslationNotice(msg)
+                    }
+                }
+            }
+        }
+    }
+
+    private func showTransientTranslationNotice(_ text: String) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            translationNotice = text
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            if self.translationNotice == text {
+                withAnimation(.easeOut(duration: 0.22)) {
+                    self.translationNotice = nil
+                }
+            }
+        }
+    }
+
     private func loadLyrics(for item: QueueItem) {
         let key = item.trackIdentity
         guard key != lastLyricsTrackKey else { return }
         lastLyricsTrackKey = key
+        translateTask?.cancel()
         lyricsRaw = nil
         lyricsLines = []
+        translatedLines = [:]
+        translationLoading = false
+        translationAlreadyKorean = false
         lyricsUnavailable = false
         lyricsLoading = true
 
@@ -1022,6 +1222,9 @@ struct NowPlayingView: View {
                     self.lyricsRaw = raw
                     self.lyricsLines = LrcParser.parse(raw)
                     self.lyricsLoading = false
+                    if self.prefs.lyricsTranslateOn {
+                        self.ensureTranslationLoaded(for: item, userInitiated: false)
+                    }
                 }
                 return
             }
@@ -1032,6 +1235,9 @@ struct NowPlayingView: View {
                         self.lyricsRaw = best.text
                         self.lyricsLines = LrcParser.parse(best.text)
                         self.lyricsLoading = false
+                        if self.prefs.lyricsTranslateOn {
+                            self.ensureTranslationLoaded(for: item, userInitiated: false)
+                        }
                     }
                 } else {
                     await MainActor.run {
