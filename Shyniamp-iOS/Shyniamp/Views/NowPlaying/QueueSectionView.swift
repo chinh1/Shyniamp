@@ -23,7 +23,7 @@ struct QueueSectionView: View {
                         }
                     } label: {
                         Text(tab.title)
-                            .font(.system(size: 13.5, weight: selectedTab == tab ? .bold : .medium))
+                            .font(.system(size: 15, weight: selectedTab == tab ? .bold : .medium))
                             .foregroundStyle(selectedTab == tab ? ShyniTheme.accent : colors.btnOffText)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -80,7 +80,7 @@ struct QueueSectionView: View {
 
     private func emptyLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13.5))
+            .font(.system(size: 15))
             .foregroundStyle(colors.header)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 36)
@@ -93,7 +93,7 @@ struct QueueSectionView: View {
                     .frame(width: 44, height: 44)
                 if item.isRadio {
                     Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                         .foregroundStyle(ShyniTheme.accent)
                         .padding(3)
                         .background(Circle().fill(Color.black.opacity(0.75)))
@@ -101,7 +101,7 @@ struct QueueSectionView: View {
                 }
                 if item.isDownloaded {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(ShyniTheme.accent)
                         .background(Circle().fill(Color.black.opacity(0.75)))
                         .frame(width: 44, height: 44, alignment: .bottomTrailing)
@@ -110,18 +110,18 @@ struct QueueSectionView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 15.5, weight: .medium))
                     .foregroundStyle(isPast ? colors.rowTitlePast : colors.rowTitle)
                     .lineLimit(1)
                 let sub = [item.artist, item.album].filter { !$0.isEmpty }.joined(separator: " · ")
                 Text(sub)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(isPast ? colors.rowSubPast : colors.rowSub)
                     .lineLimit(1)
             }
             Spacer()
             Text(formatDurationMs(item.durationMs))
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(colors.rowSub)
 
             Menu {
@@ -155,7 +155,7 @@ struct QueueSectionView: View {
                 } label: { Label("재생목록에 추가", systemImage: "plus.square.on.square") }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 14))
+                    .font(.system(size: 15.5))
                     .foregroundStyle(colors.iconDim)
                     .frame(width: 28, height: 34)
             }

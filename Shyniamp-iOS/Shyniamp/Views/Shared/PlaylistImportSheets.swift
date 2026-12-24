@@ -46,14 +46,14 @@ struct PlaylistUrlImportSheet: View {
                                     urlText = s.trimmingCharacters(in: .whitespacesAndNewlines)
                                 }
                             }
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(ShyniTheme.accent)
                             .buttonStyle(.plain)
                         }
                     }
 
                     Text("서버에서 재생 가능한 곡을 내 재생목록에 추가합니다.")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(ShyniTheme.text2)
                 } header: {
                     Text("지니 또는 Spotify 공유 URL")
@@ -89,7 +89,7 @@ struct PlaylistUrlImportSheet: View {
                                     .foregroundStyle(isSuccess ? ShyniTheme.accent : ShyniTheme.error)
                             }
                             Text(msg)
-                                .font(.system(size: 13.5))
+                                .font(.system(size: 15))
                                 .foregroundStyle(isError ? ShyniTheme.error : ShyniTheme.text)
                         }
                         .padding(.vertical, 2)
@@ -108,7 +108,7 @@ struct PlaylistUrlImportSheet: View {
                                     .padding(.trailing, 6)
                             }
                             Text(isImporting ? "가져오는 중…" : "추가")
-                                .font(.system(size: 15.5, weight: .bold))
+                                .font(.system(size: 17, weight: .bold))
                             Spacer()
                         }
                         .padding(.vertical, 6)
@@ -231,12 +231,12 @@ struct PlaylistTagSheet: View {
                             .padding(.vertical, 60)
                     } else if let err = errorMsg {
                         Text(err)
-                            .font(.system(size: 14))
+                            .font(.system(size: 15.5))
                             .foregroundStyle(ShyniTheme.error)
                             .padding(20)
                     } else if payload.tags.isEmpty && payload.trends.isEmpty {
                         Text("선택 가능한 태그가 없습니다.")
-                            .font(.system(size: 14))
+                            .font(.system(size: 15.5))
                             .foregroundStyle(ShyniTheme.text2)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 60)
@@ -245,11 +245,11 @@ struct PlaylistTagSheet: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
                                     Text("태그 선택")
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.system(size: 17.5, weight: .bold))
                                         .foregroundStyle(ShyniTheme.text)
                                     Spacer()
                                     Text("\(selectedTags.count) / \(payload.maxTags)")
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(ShyniTheme.accent)
                                 }
                                 chipGrid(items: payload.tags, selected: $selectedTags, maxCount: payload.maxTags)
@@ -260,11 +260,11 @@ struct PlaylistTagSheet: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
                                     Text("트렌드 선택")
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.system(size: 17.5, weight: .bold))
                                         .foregroundStyle(ShyniTheme.text)
                                     Spacer()
                                     Text("\(selectedTrends.count) / \(payload.maxTrends)")
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(ShyniTheme.accent)
                                 }
                                 chipGrid(items: payload.trends, selected: $selectedTrends, maxCount: payload.maxTrends)
@@ -276,7 +276,7 @@ struct PlaylistTagSheet: View {
                                 Task { await clearTags() }
                             } label: {
                                 Text("선택한 태그 모두 해제")
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.system(size: 15, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
                                     .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
@@ -330,7 +330,7 @@ struct PlaylistTagSheet: View {
                     }
                 } label: {
                     Text(item.label)
-                        .font(.system(size: 13.5, weight: isOn ? .bold : .medium))
+                        .font(.system(size: 15, weight: isOn ? .bold : .medium))
                         .foregroundStyle(isOn ? ShyniTheme.onAccent : ShyniTheme.text)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
@@ -387,7 +387,7 @@ struct PlaylistOrderSheet: View {
             List {
                 Section {
                     Text("오른쪽 ≡ 손잡이를 끌어 재생목록 순서를 바꿀 수 있습니다.")
-                        .font(.system(size: 13))
+                        .font(.system(size: 14.5))
                         .foregroundStyle(ShyniTheme.text2)
                         .listRowBackground(Color.clear)
                 }
@@ -399,11 +399,11 @@ struct PlaylistOrderSheet: View {
                                 .frame(width: 42, height: 42)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pl.name)
-                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .font(.system(size: 16, weight: .semibold))
                                     .foregroundStyle(ShyniTheme.text)
                                     .lineLimit(1)
                                 Text(pl.isSystem ? "시스템" : "\(pl.trackCount ?? 0)곡")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 13.5))
                                     .foregroundStyle(ShyniTheme.text2)
                             }
                         }

@@ -15,10 +15,10 @@ struct EqSheetView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("9밴드 이퀄라이저")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 17.5, weight: .bold))
                                 .foregroundStyle(ShyniTheme.text)
                             Text(playback.isUsingLocalEngine ? "실시간 오디오 엔진에 적용 중" : "로컬/다운로드 곡 재생 시 실시간 적용")
-                                .font(.system(size: 12))
+                                .font(.system(size: 13.5))
                                 .foregroundStyle(ShyniTheme.text2)
                         }
                         Spacer()
@@ -89,7 +89,7 @@ private struct PresetPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13.5, weight: selected ? .bold : .medium))
+                .font(.system(size: 15, weight: selected ? .bold : .medium))
                 .foregroundStyle(selected ? .white : ShyniTheme.text)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
@@ -115,7 +115,7 @@ private struct EqBandSlider: View {
 
         VStack(spacing: 8) {
             Text(dbText)
-                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(enabled ? ShyniTheme.text : ShyniTheme.text2)
 
             GeometryReader { geo in
@@ -164,7 +164,7 @@ private struct EqBandSlider: View {
             .frame(height: trackHeight)
 
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text2)
         }
         .frame(maxWidth: .infinity)

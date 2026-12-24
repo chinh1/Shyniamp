@@ -35,12 +35,12 @@ struct ArtistAlbumsView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(artist.title)
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(ShyniTheme.text)
                             .lineLimit(2)
 
                         Text("앨범 \(albums.count)개" + (yearRangeText.isEmpty ? "" : " · \(yearRangeText)"))
-                            .font(.system(size: 13))
+                            .font(.system(size: 14.5))
                             .foregroundStyle(ShyniTheme.text2)
                     }
                     Spacer()
@@ -77,13 +77,13 @@ struct ArtistAlbumsView: View {
                 if let bio = info?.summary?.trimmingCharacters(in: .whitespacesAndNewlines), !bio.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(bio)
-                            .font(.system(size: 13.5))
+                            .font(.system(size: 15))
                             .foregroundStyle(ShyniTheme.text2)
                             .lineLimit(bioExpanded ? nil : 3)
                         Button(bioExpanded ? "접기" : "펼치기") {
                             withAnimation { bioExpanded.toggle() }
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(ShyniTheme.accent)
                     }
                     .padding(.horizontal, 16)
@@ -92,7 +92,7 @@ struct ArtistAlbumsView: View {
                 // Albums section
                 HStack {
                     Text("앨범")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(ShyniTheme.text)
                     Spacer()
                 }
@@ -102,7 +102,7 @@ struct ArtistAlbumsView: View {
                     ProgressView("불러오는 중…").tint(ShyniTheme.accent).frame(maxWidth: .infinity).padding(.vertical, 40)
                 } else if albums.isEmpty {
                     Text("앨범이 없습니다.")
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.horizontal, 16)
                 } else if prefs.artistAlbumsForm == "grid" {
@@ -127,9 +127,9 @@ struct ArtistAlbumsView: View {
                                     ShyniArtworkView(urlString: alb.thumbUrl, title: alb.title, cornerRadius: 8)
                                         .frame(width: 52, height: 52)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(alb.title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(ShyniTheme.text)
+                                        Text(alb.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(ShyniTheme.text)
                                         if let y = alb.year {
-                                            Text("\(y)").font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                                            Text("\(y)").font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
                                         }
                                     }
                                     Spacer()

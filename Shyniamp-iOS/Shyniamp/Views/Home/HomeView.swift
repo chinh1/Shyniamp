@@ -41,9 +41,9 @@ struct HomeView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(prefs.activeServer?.name ?? "서버 미등록")
-                                    .font(.system(size: 13.5, weight: .medium))
+                                    .font(.system(size: 15, weight: .medium))
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 12.5, weight: .semibold))
                             }
                             .foregroundStyle(ShyniTheme.text2)
                         }
@@ -54,7 +54,7 @@ struct HomeView: View {
                         showCardSize = true
                     } label: {
                         Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 19.5, weight: .medium))
                             .foregroundStyle(ShyniTheme.text)
                             .frame(width: 38, height: 38)
                             .background(ShyniTheme.card, in: Circle())
@@ -170,13 +170,13 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("최근 재생")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .recent)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -221,13 +221,13 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("빠른 선곡")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .quickPicks(quickPicks))
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -251,7 +251,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text("재생목록")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Menu {
                     Button {
@@ -271,14 +271,14 @@ struct HomeView: View {
                     }
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 20))
+                        .font(.system(size: 22))
                         .foregroundStyle(ShyniTheme.accent)
                 }
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .playlists)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -294,10 +294,10 @@ struct HomeView: View {
                             .foregroundStyle(ShyniTheme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("새 재생목록 만들기")
-                                .font(.system(size: 14.5, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(ShyniTheme.text)
                             Text("자주 듣는 곡을 모아 나만의 목록을 만들어 보세요.")
-                                .font(.system(size: 12))
+                                .font(.system(size: 13.5))
                                 .foregroundStyle(ShyniTheme.text2)
                         }
                         Spacer()
@@ -330,13 +330,13 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("믹스와 차트")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .systemPlaylists)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -362,13 +362,13 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("선호 아티스트")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 NavigationLink("관리") {
                     PreferredArtistsView()
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -383,10 +383,10 @@ struct HomeView: View {
                             .foregroundStyle(ShyniTheme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("선호 아티스트 등록하기")
-                                .font(.system(size: 14.5, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(ShyniTheme.text)
                             Text("선호 아티스트 중 최대 4명을 선정해 믹스를 구성합니다.")
-                                .font(.system(size: 12))
+                                .font(.system(size: 13.5))
                                 .foregroundStyle(ShyniTheme.text2)
                         }
                         Spacer()
@@ -405,7 +405,7 @@ struct HomeView: View {
                                 ShyniArtworkView(urlString: artist.thumbUrl, title: artist.title, isCircular: true)
                                     .frame(width: 82, height: 82)
                                 Text(artist.title)
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(ShyniTheme.text)
                                     .lineLimit(1)
                                     .frame(width: 84)
@@ -422,13 +422,13 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("최근 추가된 앨범")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .recentAlbums(recentAlbums))
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
             }
             .padding(.horizontal, 16)
@@ -453,7 +453,7 @@ struct HomeView: View {
                 .font(.system(size: 46))
                 .foregroundStyle(ShyniTheme.text2)
             Text(text)
-                .font(.system(size: 14.5))
+                .font(.system(size: 16))
                 .foregroundStyle(ShyniTheme.text2)
                 .multilineTextAlignment(.center)
             AccentCapsuleButton(title: actionTitle, action: action)

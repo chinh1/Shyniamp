@@ -11,14 +11,14 @@ struct AlbumCardView: View {
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
 
             Text(album.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(1)
 
             if showSubtitle {
                 let sub = [album.artistTitle, album.year.map(String.init)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                 Text(sub.isEmpty ? " " : sub)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(ShyniTheme.text2)
                     .lineLimit(1)
             }
@@ -36,7 +36,7 @@ struct ArtistCardView: View {
                 .shadow(color: .black.opacity(0.16), radius: 5, y: 3)
 
             Text(artist.title)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(1)
         }
@@ -53,13 +53,13 @@ struct PlaylistCardView: View {
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
 
             Text(playlist.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(1)
 
             if let count = playlist.trackCount {
                 Text("\(count)곡")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(ShyniTheme.text2)
                     .lineLimit(1)
             }
@@ -77,12 +77,12 @@ struct RecentEntryCardView: View {
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
 
             Text(entry.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(1)
 
             Text(entry.isPlaylist ? "재생목록" : (entry.artist.isEmpty ? "앨범" : entry.artist))
-                .font(.system(size: 11.5))
+                .font(.system(size: 13))
                 .foregroundStyle(ShyniTheme.text2)
                 .lineLimit(1)
         }
@@ -96,11 +96,11 @@ struct CardSizePopoverView: View {
         VStack(spacing: 10) {
             HStack {
                 Text("카드 열 수")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15.5, weight: .semibold))
                     .foregroundStyle(ShyniTheme.text)
                 Spacer()
                 Text("\(columns)열")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 15.5, weight: .bold))
                     .foregroundStyle(ShyniTheme.accent)
             }
             Slider(
@@ -126,16 +126,16 @@ struct SectionHeaderView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(ShyniTheme.text)
             Spacer()
             if let onSeeAll {
                 Button(action: onSeeAll) {
                     HStack(spacing: 2) {
                         Text("모두 보기")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 14.5, weight: .medium))
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                     }
                     .foregroundStyle(ShyniTheme.text2)
                 }
@@ -155,10 +155,10 @@ struct AccentCapsuleButton: View {
             HStack(spacing: 6) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 14.5, weight: .bold))
                 }
                 Text(title)
-                    .font(.system(size: 13.5, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
             }
             .foregroundStyle(ShyniTheme.onAccent)
             .padding(.horizontal, 16)
@@ -180,10 +180,10 @@ struct GhostCapsuleButton: View {
             HStack(spacing: 6) {
                 if let icon {
                     Image(systemName: icon)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold))
                 }
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(tint)
             .padding(.horizontal, 14)

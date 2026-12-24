@@ -14,7 +14,7 @@ struct CoverPickSheet: View {
                     ProgressView().tint(ShyniTheme.accent)
                 } else if tracks.isEmpty {
                     Text("표지로 고를 곡이 없습니다.")
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                 } else {
                     List(tracks) { track in
@@ -39,11 +39,11 @@ struct CoverPickSheet: View {
                                     .frame(width: 48, height: 48)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(track.title)
-                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(ShyniTheme.text)
                                         .lineLimit(1)
                                     Text([track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.system(size: 12.5))
+                                        .font(.system(size: 14))
                                         .foregroundStyle(ShyniTheme.text2)
                                         .lineLimit(1)
                                 }

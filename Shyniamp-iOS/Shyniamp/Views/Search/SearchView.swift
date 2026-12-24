@@ -52,8 +52,8 @@ struct SearchView: View {
                         Button("정확도순") { sortMode = PrefsStore.searchSortRelevance; prefs.setSearchSort(sortMode); if hasSearched { Task { await executeSearch() } } }
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.up.arrow.down").font(.system(size: 11))
-                            Text(sortLabel(sortMode)).font(.system(size: 12.5, weight: .semibold))
+                            Image(systemName: "arrow.up.arrow.down").font(.system(size: 12.5))
+                            Text(sortLabel(sortMode)).font(.system(size: 14, weight: .semibold))
                         }
                         .foregroundStyle(expand ? ShyniTheme.text : ShyniTheme.text2)
                         .padding(.horizontal, 12)
@@ -66,8 +66,8 @@ struct SearchView: View {
                         showFilterSheet = true
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "slider.horizontal.3").font(.system(size: 11))
-                            Text("검색 대상").font(.system(size: 12.5, weight: .semibold))
+                            Image(systemName: "slider.horizontal.3").font(.system(size: 12.5))
+                            Text("검색 대상").font(.system(size: 14, weight: .semibold))
                         }
                         .foregroundStyle(ShyniTheme.text)
                         .padding(.horizontal, 12)
@@ -88,24 +88,24 @@ struct SearchView: View {
             ScrollView {
                 if !prefs.configured {
                     Text("설정 탭에서 서버를 먼저 등록해 주세요")
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.vertical, 60)
                 } else if loading {
                     ProgressView("검색 중…").tint(ShyniTheme.accent).padding(.vertical, 60)
                 } else if let err = errorMsg {
-                    Text(err).font(.system(size: 14)).foregroundStyle(ShyniTheme.text2).padding(.vertical, 60)
+                    Text(err).font(.system(size: 15.5)).foregroundStyle(ShyniTheme.text2).padding(.vertical, 60)
                 } else if !hasSearched {
                     // Recent search queries
                     if !history.recentSearches.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text("최근 검색어")
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.system(size: 16.5, weight: .bold))
                                     .foregroundStyle(ShyniTheme.text)
                                 Spacer()
                                 Button("지우기") { history.clearSearchQueries() }
-                                    .font(.system(size: 12.5))
+                                    .font(.system(size: 14))
                                     .foregroundStyle(ShyniTheme.text2)
                             }
                             .padding(.horizontal, 16)
@@ -113,17 +113,17 @@ struct SearchView: View {
                             ForEach(history.recentSearches, id: \.self) { recent in
                                 HStack {
                                     Image(systemName: "clock")
-                                        .font(.system(size: 13))
+                                        .font(.system(size: 14.5))
                                         .foregroundStyle(ShyniTheme.text2)
                                     Text(recent)
-                                        .font(.system(size: 14.5))
+                                        .font(.system(size: 16))
                                         .foregroundStyle(ShyniTheme.text)
                                     Spacer()
                                     Button {
                                         history.removeSearchQuery(recent)
                                     } label: {
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 12))
+                                            .font(.system(size: 13.5))
                                             .foregroundStyle(ShyniTheme.text2)
                                     }
                                 }
@@ -140,14 +140,14 @@ struct SearchView: View {
                     }
                 } else if hits.isEmpty {
                     Text("검색 결과가 없습니다.")
-                        .font(.system(size: 14.5))
+                        .font(.system(size: 16))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.vertical, 60)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if !artists.isEmpty {
                             Text("아티스트 (\(artists.count)개)")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 17.5, weight: .bold))
                                 .padding(.horizontal, 16)
                             ForEach(artists) { hit in
                                 NavigationLink {
@@ -163,7 +163,7 @@ struct SearchView: View {
                         }
                         if !albums.isEmpty {
                             Text("앨범 (\(albums.count)개)")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 17.5, weight: .bold))
                                 .padding(.horizontal, 16)
                             ForEach(albums) { hit in
                                 NavigationLink {
@@ -176,7 +176,7 @@ struct SearchView: View {
                         }
                         if !tracks.isEmpty {
                             Text("곡 (\(tracks.count)개)")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.system(size: 17.5, weight: .bold))
                                 .padding(.horizontal, 16)
                             ForEach(tracks) { hit in
                                 let t = Track(lib: hit.lib, itemId: hit.itemId, title: hit.title, artist: hit.subtitle, album: hit.albumTitle, durationMs: 0, artworkUrl: hit.thumbUrl, originKey: hit.originKey)
@@ -210,18 +210,18 @@ struct SearchView: View {
                 .frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(hit.title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(ShyniTheme.text)
                     .lineLimit(1)
                 if !hit.subtitle.isEmpty {
                     Text(hit.subtitle)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 14))
                         .foregroundStyle(ShyniTheme.text2)
                         .lineLimit(1)
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+            Image(systemName: "chevron.right").font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)

@@ -60,7 +60,7 @@ struct TracksView: View {
                 if selectionMode {
                     HStack(spacing: 10) {
                         Text("\(selectedIds.count)곡 선택")
-                            .font(.system(size: 13.5, weight: .bold))
+                            .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(ShyniTheme.accent)
                         Spacer()
                         Button("전체 선택") {
@@ -70,19 +70,19 @@ struct TracksView: View {
                                 selectedIds = Set(displayedTracks.map(\.id))
                             }
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         Button("재생목록 추가") {
                             let items = displayedTracks.filter { selectedIds.contains($0.id) }
                             if !items.isEmpty { pickerTracks = items }
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         Button("대기열 추가") {
                             let items = displayedTracks.filter { selectedIds.contains($0.id) }
                             PlaybackManager.shared.appendToQueue(items)
                             selectionMode = false
                             selectedIds.removeAll()
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         Button {
                             selectionMode = false
                             selectedIds.removeAll()
@@ -97,10 +97,10 @@ struct TracksView: View {
                 if loading && displayedTracks.isEmpty {
                     ProgressView("불러오는 중…").tint(ShyniTheme.accent).frame(maxWidth: .infinity).padding(.vertical, 50)
                 } else if let err = errorMsg, displayedTracks.isEmpty {
-                    Text(err).font(.system(size: 14)).foregroundStyle(ShyniTheme.text2).padding(24)
+                    Text(err).font(.system(size: 15.5)).foregroundStyle(ShyniTheme.text2).padding(24)
                 } else if displayedTracks.isEmpty {
                     Text(isLikedMode ? "0곡 · 재생 화면에서 하트를 눌러 추가하세요" : "곡이 없습니다.")
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 50)
@@ -198,7 +198,7 @@ struct TracksView: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(ShyniTheme.text)
                         .lineLimit(2)
 
@@ -206,7 +206,7 @@ struct TracksView: View {
                         let artist = albumDetail?.artistName ?? alb.artistTitle ?? ""
                         if !artist.isEmpty {
                             Text(artist)
-                                .font(.system(size: 14.5, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(ShyniTheme.accent)
                                 .lineLimit(1)
                         }
@@ -216,11 +216,11 @@ struct TracksView: View {
                             totalDurationMs > 0 ? formatDurationMs(totalDurationMs) : nil
                         ].compactMap { $0 }.joined(separator: " · ")
                         Text(meta)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 14))
                             .foregroundStyle(ShyniTheme.text2)
                     } else {
                         Text("\(displayedTracks.count)곡" + (totalDurationMs > 0 ? " · \(formatDurationMs(totalDurationMs))" : ""))
-                            .font(.system(size: 13))
+                            .font(.system(size: 14.5))
                             .foregroundStyle(ShyniTheme.text2)
                     }
                     Spacer()
@@ -259,7 +259,7 @@ struct TracksView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if let summary = detail.summary, !summary.isEmpty {
                             Text(summary)
-                                .font(.system(size: 13))
+                                .font(.system(size: 14.5))
                                 .foregroundStyle(ShyniTheme.text2)
                                 .lineLimit(detailExpanded ? nil : 2)
                         }
@@ -272,7 +272,7 @@ struct TracksView: View {
                         Button(detailExpanded ? "접기" : "펼치기") {
                             withAnimation { detailExpanded.toggle() }
                         }
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(ShyniTheme.accent)
                     }
                 }
@@ -283,11 +283,11 @@ struct TracksView: View {
     private func factRow(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(label)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .frame(width: 56, alignment: .leading)
             Text(value)
-                .font(.system(size: 12))
+                .font(.system(size: 13.5))
                 .foregroundStyle(ShyniTheme.text2)
         }
     }

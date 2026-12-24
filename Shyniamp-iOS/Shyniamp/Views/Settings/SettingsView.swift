@@ -36,8 +36,8 @@ struct SettingsView: View {
                                 Image(systemName: idx == prefs.activeServerIndex ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(idx == prefs.activeServerIndex ? ShyniTheme.accent : ShyniTheme.text2)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(srv.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(ShyniTheme.text)
-                                    Text("\(srv.url) · \(srv.username)").font(.system(size: 12)).foregroundStyle(ShyniTheme.text2).lineLimit(1)
+                                    Text(srv.name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(ShyniTheme.text)
+                                    Text("\(srv.url) · \(srv.username)").font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2).lineLimit(1)
                                 }
                             }
                         }
@@ -114,7 +114,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("이미지 캐시 비우기")
                         Text("홈 화면의 재생목록 및 믹스와 차트를 포함하여 앨범 이미지 캐시를 비웁니다.")
-                            .font(.system(size: 11.5)).foregroundStyle(ShyniTheme.text2)
+                            .font(.system(size: 13)).foregroundStyle(ShyniTheme.text2)
                     }
                     Spacer()
                     Button("비우기") {
@@ -136,7 +136,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text("서버 성능에 맞춰 사용하세요.")
-                    .font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                    .font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
             } header: {
                 Label("라이브러리 새로고침", systemImage: "square.stack")
             }
@@ -153,7 +153,7 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
                 Text("연관곡은 마지막 곡이 재생될 때 생성합니다.")
-                    .font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                    .font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
             } header: {
                 Label("연관곡 라디오", systemImage: "dot.radiowaves.left.and.right")
             }
@@ -166,7 +166,7 @@ struct SettingsView: View {
                 ))
                 .tint(ShyniTheme.accent)
                 Text("해당 가수의 인기곡/추천곡을 우선 배치")
-                    .font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                    .font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
             } header: {
                 Label("검색에 세부 옵션 허용", systemImage: "magnifyingglass")
             }
@@ -217,7 +217,7 @@ struct SettingsView: View {
             // 10. 실험적 기능 (Waveform + Live Preview)
             Section {
                 Text("곡을 128구간으로 나눠 RMS 평균 음량으로 파형을 그립니다. 분석시 배터리를 조금 더 소모합니다.")
-                    .font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                    .font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
                 Toggle("기기 분석 허용", isOn: $prefs.deviceWaveformEnabled)
                     .tint(ShyniTheme.accent)
                 Toggle("실시간 파형 수집 허용", isOn: Binding(
@@ -234,7 +234,7 @@ struct SettingsView: View {
                         Text("파형 높이 배율")
                         Spacer()
                         Text(String(format: "%.1fx", prefs.waveformExponent))
-                            .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                            .font(.system(size: 15, weight: .bold, design: .monospaced))
                             .foregroundStyle(ShyniTheme.accent)
                     }
                     Slider(value: $prefs.waveformExponent, in: 0.7...2.0, step: 0.1)
@@ -252,7 +252,7 @@ struct SettingsView: View {
                     .foregroundStyle(ShyniTheme.error)
                     Spacer()
                     if !waveformStatus.isEmpty {
-                        Text(waveformStatus).font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                        Text(waveformStatus).font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
                     }
                 }
             } header: {
@@ -262,7 +262,7 @@ struct SettingsView: View {
             // Footer
             Section {
                 Text("Shyniamp iOS \(appVersion)")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 14))
                     .foregroundStyle(ShyniTheme.text2)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .listRowBackground(Color.clear)
@@ -316,7 +316,7 @@ struct SettingsView: View {
 
                     if let status = testStatus {
                         Text(status)
-                            .font(.system(size: 13))
+                            .font(.system(size: 14.5))
                             .foregroundStyle(status.contains("실패") ? ShyniTheme.error : ShyniTheme.accent)
                     }
                 }
@@ -399,7 +399,7 @@ private struct WaveformPreviewView: View {
                 .position(x: geo.size.width / 2, y: midY)
             }
             Text(String(format: "예시 파형 (%.1fx)", exponent))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(ShyniTheme.text2)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 6)
@@ -476,17 +476,17 @@ private struct ThemePresetCard: View {
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(preset.displayName)
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(ShyniTheme.text)
                             .lineLimit(1)
                         Text(preset.subtitle)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(ShyniTheme.text2)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 2)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 17))
+                        .font(.system(size: 18.5))
                         .foregroundStyle(isSelected ? accent : ShyniTheme.text2.opacity(0.45))
                 }
             }

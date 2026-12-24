@@ -25,41 +25,41 @@ struct TrackRowView: View {
             // Artwork or track number + animated MiniEqBars when active
             ZStack {
                 if showArtwork {
-                    ShyniArtworkView(urlString: track.artworkUrl, title: track.title, cornerRadius: 7)
-                        .frame(width: 46, height: 46)
+                    ShyniArtworkView(urlString: track.artworkUrl, title: track.title, cornerRadius: 8)
+                        .frame(width: 50, height: 50)
                 } else {
                     Text(trackNumber.map(String.init) ?? "•")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .font(.system(size: 15.5, weight: .medium, design: .rounded))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text2)
-                        .frame(width: 30)
+                        .frame(width: 32)
                 }
                 if isCurrent && showArtwork {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.black.opacity(0.55))
-                        .frame(width: 46, height: 46)
+                        .frame(width: 50, height: 50)
                     MiniEqBarsView(isPlaying: isPlaying)
                 }
                 if isDownloaded && showArtwork {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(ShyniTheme.accent)
                         .background(Circle().fill(Color.black.opacity(0.75)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(2)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 50, height: 50)
                 }
             }
 
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text(track.title)
-                        .font(.system(size: 14.5, weight: isCurrent ? .bold : .medium))
+                        .font(.system(size: 16, weight: isCurrent ? .bold : .medium))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text)
                         .lineLimit(1)
 
                     if isRadio {
                         Text("라디오")
-                            .font(.system(size: 9.5, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(ShyniTheme.accent)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -69,7 +69,7 @@ struct TrackRowView: View {
 
                 let sub = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
                 Text(sub)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 14))
                     .foregroundStyle(ShyniTheme.text2)
                     .lineLimit(1)
             }
@@ -78,11 +78,11 @@ struct TrackRowView: View {
 
             if selectionMode {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .font(.system(size: 24))
                     .foregroundStyle(isSelected ? ShyniTheme.accent : ShyniTheme.text2)
             } else {
                 Text(formatDurationMs(track.durationMs))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .foregroundStyle(ShyniTheme.text2)
 
                 Menu {
@@ -131,7 +131,7 @@ struct TrackRowView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text2)
                         .frame(width: 30, height: 34)
                 }

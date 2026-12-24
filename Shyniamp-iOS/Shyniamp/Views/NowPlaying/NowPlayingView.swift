@@ -146,19 +146,19 @@ struct NowPlayingView: View {
                             // Metadata + quality badge
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title)
-                                    .font(.system(size: 22, weight: .bold))
+                                    .font(.system(size: 24, weight: .bold))
                                     .foregroundStyle(colors.title)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
                                 Text(item.artist)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(.system(size: 17.5, weight: .medium))
                                     .foregroundStyle(colors.artist)
                                     .lineLimit(1)
 
                                 if !item.album.isEmpty {
                                     Text(item.album)
-                                        .font(.system(size: 13.5))
+                                        .font(.system(size: 15))
                                         .foregroundStyle(colors.album)
                                         .lineLimit(1)
                                 }
@@ -167,7 +167,7 @@ struct NowPlayingView: View {
                                 HStack(spacing: 6) {
                                     if !playback.activeCodecLabel.isEmpty {
                                         Text(playback.activeCodecLabel)
-                                            .font(.system(size: 10.5, weight: .bold))
+                                            .font(.system(size: 12, weight: .bold))
                                             .foregroundStyle(ShyniTheme.accent)
                                             .padding(.horizontal, 7)
                                             .padding(.vertical, 2.5)
@@ -179,12 +179,12 @@ struct NowPlayingView: View {
                                     }
                                     if !playback.activeRateLabel.isEmpty {
                                         Text(playback.activeRateLabel)
-                                            .font(.system(size: 12, weight: .medium))
+                                            .font(.system(size: 13.5, weight: .medium))
                                             .foregroundStyle(colors.meta)
                                     }
                                     if item.isDownloaded {
                                         Image(systemName: "arrow.down.circle.fill")
-                                            .font(.system(size: 12, weight: .semibold))
+                                            .font(.system(size: 13.5, weight: .semibold))
                                             .foregroundStyle(ShyniTheme.accent)
                                     }
                                     Spacer()
@@ -200,7 +200,7 @@ struct NowPlayingView: View {
                                     playback.retryCurrent()
                                 } label: {
                                     Text(err)
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: 14.5, weight: .medium))
                                         .foregroundStyle(colors.error)
                                         .multilineTextAlignment(.center)
                                         .padding(.horizontal, 14)
@@ -230,11 +230,11 @@ struct NowPlayingView: View {
 
                             HStack {
                                 Text(formatDurationMs(isScrubbing ? scrubMs : playback.positionMs))
-                                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                    .font(.system(size: 14, weight: .medium, design: .monospaced))
                                     .foregroundStyle(colors.time)
                                 Spacer()
                                 Text(formatDurationMs(playback.durationMs))
-                                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                    .font(.system(size: 14, weight: .medium, design: .monospaced))
                                     .foregroundStyle(colors.time)
                             }
                             .padding(.horizontal, 26)
@@ -305,7 +305,7 @@ struct NowPlayingView: View {
                                     }
                                 } label: {
                                     Image(systemName: liked ? "heart.fill" : "heart")
-                                        .font(.system(size: 22, weight: .medium))
+                                        .font(.system(size: 24, weight: .medium))
                                         .foregroundStyle(liked ? ShyniTheme.accent : colors.iconDim)
                                         .scaleEffect(likeBounce ? 1.32 : 1.0)
                                         .frame(width: 44, height: 44)
@@ -357,10 +357,10 @@ struct NowPlayingView: View {
                             } label: {
                                 VStack(spacing: 2) {
                                     Image(systemName: "chevron.compact.up")
-                                        .font(.system(size: 20, weight: .semibold))
+                                        .font(.system(size: 22, weight: .semibold))
                                         .foregroundStyle(colors.iconDim)
                                     Text("대기열")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 12.5, weight: .medium))
                                         .foregroundStyle(colors.header)
                                 }
                             }
@@ -498,7 +498,7 @@ struct NowPlayingView: View {
 
             if lyricsLoading {
                 Text("가사를 불러오는 중…")
-                    .font(.system(size: 14))
+                    .font(.system(size: 15.5))
                     .foregroundStyle(colors.meta)
             } else if !lyricsLines.isEmpty {
                 let currentIdx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
@@ -507,7 +507,7 @@ struct NowPlayingView: View {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             ForEach(Array(lyricsLines.enumerated()), id: \.element.id) { idx, line in
                                 Text(line.text)
-                                    .font(.system(size: idx == currentIdx ? 20 : 17, weight: idx == currentIdx ? .bold : .medium))
+                                    .font(.system(size: idx == currentIdx ? 22 : 18.5, weight: idx == currentIdx ? .bold : .medium))
                                     .foregroundStyle(idx == currentIdx ? colors.lyricsCurrent : colors.lyricsOther)
                                     .scaleEffect(idx == currentIdx ? 1.02 : 1.0, anchor: .leading)
                                     .animation(.easeInOut(duration: 0.2), value: currentIdx)
@@ -531,7 +531,7 @@ struct NowPlayingView: View {
             } else if let raw = lyricsRaw, LrcParser.hasWords(raw) {
                 ScrollView(showsIndicators: false) {
                     Text(LrcParser.plainText(raw))
-                        .font(.system(size: 17.5))
+                        .font(.system(size: 19))
                         .lineSpacing(6)
                         .foregroundStyle(colors.lyricsCurrent)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -542,7 +542,7 @@ struct NowPlayingView: View {
                 }
             } else {
                 Text(lyricsUnavailable ? "가사가 없습니다" : "가사를 불러오지 못했습니다")
-                    .font(.system(size: 14))
+                    .font(.system(size: 15.5))
                     .foregroundStyle(colors.meta)
                     .onTapGesture {
                         withAnimation { showLyrics = false }
@@ -598,7 +598,7 @@ struct NowPlayingView: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 18, weight: active ? .bold : .medium))
+                    .font(.system(size: 19.5, weight: active ? .bold : .medium))
                     .foregroundStyle(active ? ShyniTheme.accent : colors.btnOffText)
                 Circle()
                     .fill(active ? ShyniTheme.accent : .clear)

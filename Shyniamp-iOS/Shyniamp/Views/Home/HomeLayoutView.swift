@@ -7,7 +7,7 @@ struct HomeLayoutView: View {
         List {
             Section {
                 Text("≡ 손잡이를 끌어 순서를 바꾸고, 체크를 해제하면 홈에서 숨깁니다. 최근 재생은 맨 위에 고정됩니다.")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14.5))
                     .foregroundStyle(ShyniTheme.text2)
                     .listRowBackground(Color.clear)
             }
@@ -16,7 +16,7 @@ struct HomeLayoutView: View {
                 ForEach($entries) { $entry in
                     HStack(spacing: 12) {
                         Text(entry.title)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 16.5, weight: .medium))
                             .foregroundStyle(ShyniTheme.text.opacity(entry.visible ? 1.0 : 0.4))
                         Spacer()
                         Toggle("", isOn: $entry.visible)

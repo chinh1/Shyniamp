@@ -17,12 +17,12 @@ struct LyricsPopupView: View {
                         .tint(ShyniTheme.accent)
                 } else if let error {
                     Text(error)
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                 } else if let text {
                     ScrollView {
                         Text(LrcParser.plainText(text))
-                            .font(.system(size: 16))
+                            .font(.system(size: 17.5))
                             .lineSpacing(6)
                             .foregroundStyle(ShyniTheme.text)
                             .textSelection(.enabled)
@@ -31,7 +31,7 @@ struct LyricsPopupView: View {
                     }
                 } else {
                     Text("가사가 없습니다")
-                        .font(.system(size: 14))
+                        .font(.system(size: 15.5))
                         .foregroundStyle(ShyniTheme.text2)
                 }
             }
@@ -42,7 +42,7 @@ struct LyricsPopupView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     if !format.isEmpty {
                         Text(format.uppercased())
-                            .font(.system(size: 10.5, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(ShyniTheme.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

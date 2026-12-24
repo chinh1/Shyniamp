@@ -48,9 +48,9 @@ struct LibraryBrowseView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.up.arrow.down")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12.5))
                             Text(prefs.librarySort == "recent" ? "최근 추가순" : "이름순")
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                         }
                         .foregroundStyle(ShyniTheme.text)
                         .padding(.horizontal, 12)
@@ -64,10 +64,10 @@ struct LibraryBrowseView: View {
                 if loading {
                     ProgressView("불러오는 중…").tint(ShyniTheme.accent).frame(maxWidth: .infinity).padding(.vertical, 60)
                 } else if let err = errorMsg {
-                    Text(err).font(.system(size: 14)).foregroundStyle(ShyniTheme.text2).padding(24)
+                    Text(err).font(.system(size: 15.5)).foregroundStyle(ShyniTheme.text2).padding(24)
                 } else if prefs.libraryView == "albums" {
                     Text("앨범 \(albums.count)개")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 14))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.horizontal, 16)
 
@@ -97,9 +97,9 @@ struct LibraryBrowseView: View {
                                             ShyniArtworkView(urlString: album.thumbUrl, title: album.title, cornerRadius: 8)
                                                 .frame(width: 50, height: 50)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(album.title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(ShyniTheme.text).lineLimit(1)
+                                                Text(album.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(ShyniTheme.text).lineLimit(1)
                                                 Text([album.artistTitle, album.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                                                    .font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+                                                    .font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
                                             }
                                             Spacer()
                                         }
@@ -118,7 +118,7 @@ struct LibraryBrowseView: View {
                     }
                 } else {
                     Text("아티스트 \(artists.count)개")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 14))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.horizontal, 16)
 
@@ -147,7 +147,7 @@ struct LibraryBrowseView: View {
                                         HStack(spacing: 12) {
                                             ShyniArtworkView(urlString: artist.thumbUrl, title: artist.title, isCircular: true)
                                                 .frame(width: 48, height: 48)
-                                            Text(artist.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(ShyniTheme.text)
+                                            Text(artist.title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(ShyniTheme.text)
                                             Spacer()
                                         }
                                         .padding(.horizontal, 16)
@@ -192,7 +192,7 @@ struct LibraryBrowseView: View {
     private func chip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(selected ? ShyniTheme.onAccent : ShyniTheme.text)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
@@ -204,7 +204,7 @@ struct LibraryBrowseView: View {
     private func moreButton(remaining: Int, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text("더 보기 (\(remaining)개 남음)")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)

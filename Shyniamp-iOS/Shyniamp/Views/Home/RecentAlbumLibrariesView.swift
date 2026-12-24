@@ -14,7 +14,7 @@ struct RecentAlbumLibrariesView: View {
         List {
             Section {
                 Text("≡ 손잡이를 끌어 순서를 바꾸고, 체크를 해제하면 최근 추가된 앨범에서 제외합니다.")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14.5))
                     .foregroundStyle(ShyniTheme.text2)
                     .listRowBackground(Color.clear)
             }
@@ -34,11 +34,11 @@ struct RecentAlbumLibrariesView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.library.name)
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(.system(size: 16.5, weight: .medium))
                                     .foregroundStyle(ShyniTheme.text.opacity(row.visible ? 1 : 0.4))
                                 if let srv = row.library.serverName, row.library.isRemote {
                                     Text(srv)
-                                        .font(.system(size: 12))
+                                        .font(.system(size: 13.5))
                                         .foregroundStyle(ShyniTheme.text2)
                                 }
                             }

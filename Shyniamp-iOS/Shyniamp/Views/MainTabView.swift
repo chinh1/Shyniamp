@@ -71,7 +71,7 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: playback.currentItem != nil ? 132 : 64)
+                Color.clear.frame(height: playback.currentItem != nil ? 138 : 68)
             }
 
             // Bottom floating stack: Playlist work pill + Glass Mini-Player + Tab Bar
@@ -103,7 +103,7 @@ struct MainTabView: View {
                     Spacer()
                     ToastBannerView(message: msg, isError: toast.isError)
                         .padding(.horizontal, 20)
-                        .padding(.bottom, playback.currentItem != nil ? 146 : 78)
+                        .padding(.bottom, playback.currentItem != nil ? 152 : 82)
                 }
                 .allowsHitTesting(false)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -178,7 +178,7 @@ private struct SleekTabBar: View {
                                 .font(.system(size: 19, weight: selected == tab ? .semibold : .regular))
                                 .scaleEffect(selected == tab ? 1.06 : 1.0)
                             Text(tab.label)
-                                .font(.system(size: 10, weight: selected == tab ? .semibold : .regular))
+                                .font(.system(size: 11.5, weight: selected == tab ? .semibold : .regular))
                                 .lineLimit(1)
                         }
                         .foregroundStyle(selected == tab ? ShyniTheme.accent : ShyniTheme.tabInactive)
@@ -245,17 +245,17 @@ private struct FloatingMiniPlayer: View {
                         artBase = ArtworkPalette.extractBase(from: img)
                     }
                 )
-                .frame(width: 44, height: 44)
+                .frame(width: 48, height: 48)
                 .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
 
                 VStack(alignment: .leading, spacing: 1) {
                     MarqueeText(
                         text: item.title,
-                        font: .system(size: 14, weight: .semibold),
+                        font: .system(size: 15.5, weight: .semibold),
                         color: ShyniTheme.text
                     )
                     Text(item.artist.isEmpty ? item.album : item.artist)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(ShyniTheme.text2)
                         .lineLimit(1)
                 }
@@ -284,7 +284,7 @@ private struct FloatingMiniPlayer: View {
                     playback.next(manual: true)
                 } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 17.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text.opacity(playback.hasNext ? 1 : 0.32))
                         .frame(width: 36, height: 40)
                 }
@@ -343,10 +343,10 @@ private struct PlaylistWorkPill: View {
             } else {
                 Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(isSuccess ? ShyniTheme.accent : ShyniTheme.error)
-                    .font(.system(size: 14))
+                    .font(.system(size: 15.5))
             }
             Text(queuedCount > 0 ? "\(label) · 대기 \(queuedCount)건" : label)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(1)
         }
@@ -368,18 +368,18 @@ private struct TotpPromptSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("2단계 인증")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(ShyniTheme.text)
             Text(message)
-                .font(.system(size: 14))
+                .font(.system(size: 15.5))
                 .foregroundStyle(ShyniTheme.text)
             Text(subMessage)
-                .font(.system(size: 12.5))
+                .font(.system(size: 14))
                 .foregroundStyle(ShyniTheme.text2)
 
             TextField("인증번호 6자리", text: $code)
                 .keyboardType(.numberPad)
-                .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                .font(.system(size: 24, weight: .semibold, design: .monospaced))
                 .multilineTextAlignment(.center)
                 .padding(.vertical, 12)
                 .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))

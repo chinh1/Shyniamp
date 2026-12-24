@@ -12,7 +12,7 @@ struct DownloadsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(visible.count)개 · \(formatBytes(dm.totalBytes))")
-                            .font(.system(size: 13))
+                            .font(.system(size: 14.5))
                             .foregroundStyle(ShyniTheme.text2)
                     }
                     Spacer()
@@ -30,7 +30,7 @@ struct DownloadsView: View {
                             .font(.system(size: 46))
                             .foregroundStyle(ShyniTheme.text2)
                         Text("다운로드한 곡이 없습니다.\n앨범·재생목록·가수·곡을 길게 눌러 다운로드하세요.")
-                            .font(.system(size: 14))
+                            .font(.system(size: 15.5))
                             .foregroundStyle(ShyniTheme.text2)
                             .multilineTextAlignment(.center)
                     }
@@ -113,11 +113,11 @@ struct DownloadsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(col.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text)
                         .lineLimit(1)
                     Text(col.kind.label)
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(ShyniTheme.accent)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
@@ -130,7 +130,7 @@ struct DownloadsView: View {
                     return "\(col.tracks.count)곡 · \(formatBytes(col.totalBytes))"
                 }()
                 Text(status)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 14))
                     .foregroundStyle(ShyniTheme.text2)
                 if active || (!col.isComplete && col.tracks.count > 0) {
                     ProgressView(value: Double(col.doneCount), total: Double(max(1, col.tracks.count)))
@@ -138,7 +138,7 @@ struct DownloadsView: View {
                 }
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(ShyniTheme.text2)
+            Image(systemName: "chevron.right").font(.system(size: 13.5)).foregroundStyle(ShyniTheme.text2)
         }
         .padding(12)
         .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 14))
@@ -195,16 +195,16 @@ struct DownloadArtistView: View {
                     ShyniArtworkView(urlString: collection.artworkUrl, localPath: dm.coverURL(for: collection)?.path, title: collection.title, isCircular: true)
                         .frame(width: 72, height: 72)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(collection.title).font(.system(size: 20, weight: .bold))
+                        Text(collection.title).font(.system(size: 22, weight: .bold))
                         Text("\(collection.doneCount)/\(collection.tracks.count)곡 · \(formatBytes(collection.totalBytes))")
-                            .font(.system(size: 13)).foregroundStyle(ShyniTheme.text2)
+                            .font(.system(size: 14.5)).foregroundStyle(ShyniTheme.text2)
                     }
                     Spacer()
                 }
                 .padding(.horizontal, 16)
 
                 if let bio = collection.artistDetail?.summary, !bio.isEmpty {
-                    Text(bio).font(.system(size: 13)).foregroundStyle(ShyniTheme.text2).padding(.horizontal, 16)
+                    Text(bio).font(.system(size: 14.5)).foregroundStyle(ShyniTheme.text2).padding(.horizontal, 16)
                 }
 
                 ForEach(groups) { group in
@@ -222,7 +222,7 @@ struct DownloadArtistView: View {
     private func albumGroupSection(_ group: DownloadAlbumGroup) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(group.title + (group.year.map { " (\($0))" } ?? ""))
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 17.5, weight: .bold))
                 .padding(.horizontal, 16)
             ForEach(group.trackIndices, id: \.self) { idx in
                 artistTrackRow(collection.tracks[idx])
@@ -266,7 +266,7 @@ struct DownloadDetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(collection.title).font(.system(size: 19, weight: .bold)).lineLimit(2)
                         Text(collection.isComplete ? "다운로드 완료" : "다운로드 중 · \(collection.doneCount)/\(collection.tracks.count)")
-                            .font(.system(size: 13)).foregroundStyle(ShyniTheme.text2)
+                            .font(.system(size: 14.5)).foregroundStyle(ShyniTheme.text2)
                         AccentCapsuleButton(title: "바로 재생", icon: "play.fill") {
                             play(from: 0)
                         }

@@ -15,26 +15,26 @@ struct LibraryView: View {
         ScrollView {
             if !prefs.configured {
                 Text("설정 탭에서 샤이니 서버를 먼저 등록해 주세요.")
-                    .font(.system(size: 14.5))
+                    .font(.system(size: 16))
                     .foregroundStyle(ShyniTheme.text2)
                     .padding(.vertical, 80)
             } else if loading && libraries.isEmpty {
                 ProgressView("불러오는 중…").tint(ShyniTheme.accent).padding(.vertical, 80)
             } else if let err = errorMsg, libraries.isEmpty {
                 VStack(spacing: 12) {
-                    Text(err).font(.system(size: 14)).foregroundStyle(ShyniTheme.text2)
+                    Text(err).font(.system(size: 15.5)).foregroundStyle(ShyniTheme.text2)
                     AccentCapsuleButton(title: "다시 시도") { Task { await load(force: true) } }
                 }
                 .padding(.vertical, 80)
             } else if libraries.isEmpty {
                 Text("음악 라이브러리가 없습니다.")
-                    .font(.system(size: 14.5))
+                    .font(.system(size: 16))
                     .foregroundStyle(ShyniTheme.text2)
                     .padding(.vertical, 80)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("라이브러리 \(libraries.count)개")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(ShyniTheme.text2)
                         .padding(.horizontal, 16)
 
@@ -48,11 +48,11 @@ struct LibraryView: View {
                                         ShyniArtworkView(urlString: lib.coverUrl, title: lib.name, cornerRadius: ShyniTheme.coverCorner)
                                             .aspectRatio(1, contentMode: .fit)
                                         Text(lib.name)
-                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .font(.system(size: 15, weight: .semibold))
                                             .foregroundStyle(ShyniTheme.text)
                                             .lineLimit(1)
                                         Text(libSub(lib))
-                                            .font(.system(size: 11.5))
+                                            .font(.system(size: 13))
                                             .foregroundStyle(ShyniTheme.text2)
                                             .lineLimit(1)
                                     }
@@ -73,11 +73,11 @@ struct LibraryView: View {
                                         VStack(alignment: .leading, spacing: 3) {
                                             HStack(spacing: 6) {
                                                 Text(lib.name)
-                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .font(.system(size: 17.5, weight: .semibold))
                                                     .foregroundStyle(ShyniTheme.text)
                                                 if lib.isRemote {
                                                     Text(lib.serverName ?? "원격 서버")
-                                                        .font(.system(size: 10, weight: .bold))
+                                                        .font(.system(size: 11.5, weight: .bold))
                                                         .foregroundStyle(ShyniTheme.accent)
                                                         .padding(.horizontal, 6)
                                                         .padding(.vertical, 2)
@@ -85,12 +85,12 @@ struct LibraryView: View {
                                                 }
                                             }
                                             Text(libSub(lib))
-                                                .font(.system(size: 12.5))
+                                                .font(.system(size: 14))
                                                 .foregroundStyle(ShyniTheme.text2)
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.right")
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .font(.system(size: 14.5, weight: .semibold))
                                             .foregroundStyle(ShyniTheme.text2)
                                     }
                                     .padding(12)

@@ -252,7 +252,7 @@ struct SectionListView: View {
 
     private func empty(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14))
+            .font(.system(size: 15.5))
             .foregroundStyle(ShyniTheme.text2)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

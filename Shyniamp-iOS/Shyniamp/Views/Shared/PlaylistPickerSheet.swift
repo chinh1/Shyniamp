@@ -22,7 +22,7 @@ struct PlaylistPickerSheet: View {
                             .foregroundStyle(ShyniTheme.accent)
                             .frame(width: 44, height: 44)
                         Text("＋ 새 재생목록 만들기")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16.5, weight: .semibold))
                             .foregroundStyle(ShyniTheme.accent)
                     }
                 }
@@ -57,10 +57,10 @@ struct PlaylistPickerSheet: View {
                                     .frame(width: 44, height: 44)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(pl.name)
-                                        .font(.system(size: 15, weight: .medium))
+                                        .font(.system(size: 16.5, weight: .medium))
                                         .foregroundStyle(ShyniTheme.text)
                                     Text("\(pl.trackCount ?? 0)곡")
-                                        .font(.system(size: 12))
+                                        .font(.system(size: 13.5))
                                         .foregroundStyle(ShyniTheme.text2)
                                 }
                             }

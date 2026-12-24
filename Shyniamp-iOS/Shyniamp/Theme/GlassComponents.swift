@@ -50,7 +50,7 @@ struct MarqueeText: View {
                 restart()
             }
         }
-        .frame(height: 20)
+        .frame(height: 23)
     }
 
     private func restart() {
@@ -160,9 +160,9 @@ struct ToastBannerView: View {
         HStack(spacing: 8) {
             Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(isError ? ShyniTheme.error : ShyniTheme.accent)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16.5, weight: .semibold))
             Text(message)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(ShyniTheme.text)
                 .lineLimit(2)
         }
