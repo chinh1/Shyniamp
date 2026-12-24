@@ -208,33 +208,7 @@ struct DownloadArtistView: View {
                 }
 
                 ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(group.title + (group.year.map { " (\($0))" } ?? ""))
-                            .font(.system(size: 16, weight: .bold))
-                            .padding(.horizontal, 16)
-                        ForEach(group.trackIndices, id: \.self) { idx in
-                            let t = collection.tracks[idx]
-                            TrackRowView(
-                                track: t.toTrack(),
-                                showArtwork: false,
-                                trackNumber: t.trackNumber,
-                                onTap: {
-                                    guard t.done, let aUrl = dm.audioURL(for: t, in: collection) else {
-                                        ToastCenter.shared.show("아직 받지 못한 곡입니다.")
-                                        return
-                                    }
-                                    let qi = QueueItem.from(
-                                        track: t.toTrack(),
-                                        downloadFile: aUrl.path,
-                                        downloadLyrics: dm.lyricsURL(for: t, in: collection)?.path,
-                                        downloadCollection: collection.id,
-                                        artworkFile: dm.trackArtURL(for: t, in: collection)?.path
-                                    )
-                                    PlaybackManager.shared.playQueueItems([qi], startIndex: 0)
-                                }
-                            )
-                        }
-                    }
+                    albumGroupSection(group)
                 }
             }
             .padding(.vertical, 12)
@@ -242,6 +216,40 @@ struct DownloadArtistView: View {
         .background(ShyniTheme.bg)
         .navigationTitle(collection.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func albumGroupSection(_ group: DownloadAlbumGroup) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(group.title + (group.year.map { " (\($0))" } ?? ""))
+                .font(.system(size: 16, weight: .bold))
+                .padding(.horizontal, 16)
+            ForEach(group.trackIndices, id: \.self) { idx in
+                artistTrackRow(collection.tracks[idx])
+            }
+        }
+    }
+
+    private func artistTrackRow(_ t: DTrack) -> some View {
+        TrackRowView(
+            track: t.toTrack(),
+            trackNumber: t.trackNumber,
+            showArtwork: false,
+            onTap: {
+                guard t.done, let aUrl = dm.audioURL(for: t, in: collection) else {
+                    ToastCenter.shared.show("아직 받지 못한 곡입니다.")
+                    return
+                }
+                let qi = QueueItem.from(
+                    track: t.toTrack(),
+                    downloadFile: aUrl.path,
+                    downloadLyrics: dm.lyricsURL(for: t, in: collection)?.path,
+                    downloadCollection: collection.id,
+                    artworkFile: dm.trackArtURL(for: t, in: collection)?.path
+                )
+                PlaybackManager.shared.playQueueItems([qi], startIndex: 0)
+            }
+        )
     }
 }
 

@@ -255,10 +255,11 @@ final class DownloadManager {
                 case .track: break
                 }
                 guard !fresh.isEmpty else { return }
+                let syncedTracks = fresh
                 await MainActor.run {
                     if let idx = self.collections.firstIndex(where: { $0.id == col.id }) {
                         let existing = Dictionary(uniqueKeysWithValues: self.collections[idx].tracks.map { ($0.identity, $0) })
-                        self.collections[idx].tracks = fresh.map { existing[$0.trackIdentity] ?? Self.toDTrack($0) }
+                        self.collections[idx].tracks = syncedTracks.map { existing[$0.trackIdentity] ?? Self.toDTrack($0) }
                         self.collections[idx].updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
                         self.saveManifest(self.collections[idx])
                         self.resumeCollection(id: col.id)
