@@ -968,6 +968,145 @@ actor ShyniApi {
         _ = try await call(path: "/music-playlists/order", method: "PUT", body: ["items": items])
     }
 
+    // MARK: Playlist URL Import (Genie / Spotify) & Tag Playlists
+
+    struct ImportJobResult: Equatable {
+        let requestId: String
+        let status: String // "pending", "ready", "failed", etc.
+        let pollAfterMs: Int
+        var playlistName: String? = nil
+        var trackCount: Int = 0
+        var unmatchedCount: Int = 0
+        var unavailableCount: Int = 0
+        var duplicateCount: Int = 0
+        var errorMessage: String? = nil
+    }
+
+    struct TagOption: Identifiable, Equatable {
+        let id: String
+        let label: String
+    }
+
+    struct TagPickerPayload: Equatable {
+        var tags: [TagOption] = []
+        var trends: [TagOption] = []
+        var selectedTagIds: [String] = []
+        var selectedTrendIds: [String] = []
+        var maxTags: Int = 5
+        var maxTrends: Int = 2
+    }
+
+    func startPlaylistImportJob(url: String, matchMode: String, onlineSearch: Bool, requestId: String = UUID().uuidString) async throws -> ImportJobResult {
+        let body: [String: Any] = [
+            "url": url,
+            "request_id": requestId,
+            "match_mode": matchMode,
+            "online_search": onlineSearch
+        ]
+        let data = try await call(path: "/music-playlists/import-jobs", method: "POST", body: body)
+        return Self.parseImportJob(data: data, fallbackRequestId: requestId)
+    }
+
+    func pollPlaylistImportJob(requestId: String) async throws -> ImportJobResult {
+        let enc = requestId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? requestId
+        let data = try await call(path: "/music-playlists/import-jobs/\(enc)", method: "GET", client: settingsSession)
+        return Self.parseImportJob(data: data, fallbackRequestId: requestId)
+    }
+
+    func recoverPlaylistImportJob() async -> ImportJobResult? {
+        guard let data = try? await call(path: "/music-playlists/import-jobs", method: "GET", client: settingsSession),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        // Check single job object or array of jobs
+        if let st = json["status"] as? String, st == "pending",
+           let reqId = json["request_id"] as? String, !reqId.isEmpty {
+            return Self.parseImportJobDict(json, fallbackRequestId: reqId)
+        }
+        if let jobs = json["jobs"] as? [[String: Any]] {
+            if let pending = jobs.first(where: { ($0["status"] as? String) == "pending" }),
+               let reqId = pending["request_id"] as? String {
+                return Self.parseImportJobDict(pending, fallbackRequestId: reqId)
+            }
+        }
+        return nil
+    }
+
+    func fetchMusicTags() async throws -> TagPickerPayload {
+        let data = try await call(path: "/music-playlists/tags", method: "GET", client: settingsSession)
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return TagPickerPayload()
+        }
+        var payload = TagPickerPayload()
+        payload.tags = Self.parseTagOptions(json["tags"] ?? json["available_tags"] ?? json["items"])
+        if payload.tags.isEmpty, let cats = json["categories"] as? [[String: Any]] {
+            var flat: [TagOption] = []
+            for c in cats {
+                flat.append(contentsOf: Self.parseTagOptions(c["tags"] ?? c["items"]))
+            }
+            payload.tags = flat
+        }
+        payload.trends = Self.parseTagOptions(json["trends"] ?? json["available_trends"])
+        payload.selectedTagIds = (json["selected_tag_ids"] as? [String]) ?? (json["tag_ids"] as? [String]) ?? []
+        payload.selectedTrendIds = (json["selected_trend_ids"] as? [String]) ?? (json["trend_ids"] as? [String]) ?? []
+        if let mt = Self.intValue(json["max_tags"]), mt > 0 { payload.maxTags = mt }
+        if let mtr = Self.intValue(json["max_trends"]), mtr > 0 { payload.maxTrends = mtr }
+        return payload
+    }
+
+    func setMusicTags(tagIds: [String], trendIds: [String]) async throws {
+        var body: [String: Any] = ["tag_ids": Array(tagIds.prefix(5))]
+        if !trendIds.isEmpty {
+            body["trend_ids"] = Array(trendIds.prefix(2))
+        }
+        _ = try await call(path: "/music-playlists/tags", method: "PUT", body: body, client: settingsSession)
+    }
+
+    func deleteMusicTags() async throws {
+        _ = try await call(path: "/music-playlists/tags", method: "DELETE", client: settingsSession)
+    }
+
+    private static func parseImportJob(data: Data, fallbackRequestId: String) -> ImportJobResult {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ImportJobResult(requestId: fallbackRequestId, status: "failed", pollAfterMs: 1500, errorMessage: "응답을 해석할 수 없습니다.")
+        }
+        return parseImportJobDict(json, fallbackRequestId: fallbackRequestId)
+    }
+
+    private static func parseImportJobDict(_ json: [String: Any], fallbackRequestId: String) -> ImportJobResult {
+        let reqId = (json["request_id"] as? String) ?? fallbackRequestId
+        let status = (json["status"] as? String) ?? "failed"
+        let poll = max(1000, min(5000, intValue(json["poll_after_ms"]) ?? 1500))
+        if let pl = json["playlist"] as? [String: Any] {
+            return ImportJobResult(
+                requestId: reqId,
+                status: status,
+                pollAfterMs: poll,
+                playlistName: firstString(pl, ["name", "title"]) ?? "재생목록",
+                trackCount: intValue(pl["track_count"]) ?? 0,
+                unmatchedCount: intValue(pl["unmatched_count"]) ?? 0,
+                unavailableCount: intValue(pl["unavailable_count"]) ?? 0,
+                duplicateCount: intValue(pl["duplicate_count"]) ?? 0
+            )
+        }
+        let err = firstString(json, ["detail", "message", "error"])
+        return ImportJobResult(requestId: reqId, status: status, pollAfterMs: poll, errorMessage: err)
+    }
+
+    private static func parseTagOptions(_ raw: Any?) -> [TagOption] {
+        guard let arr = raw as? [[String: Any]] else {
+            if let strs = raw as? [String] {
+                return strs.map { TagOption(id: $0, label: $0) }
+            }
+            return []
+        }
+        return arr.compactMap { d in
+            guard let id = firstString(d, ["id", "tag_id", "key", "code", "name"]) else { return nil }
+            let label = firstString(d, ["label", "name", "title"]) ?? id
+            return TagOption(id: id, label: label)
+        }
+    }
+
     func setPlaylistCover(playlistId: Int, itemId: Int) async throws {
         _ = try await call(path: "/music-playlists/\(playlistId)/cover", method: "PATCH", body: ["item_id": itemId])
     }

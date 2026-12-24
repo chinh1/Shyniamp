@@ -1,5 +1,12 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Playlist URL Import · Tags · Reorder)
+- **데스크톱 샤이니 `음악 재생목록 추가` 메뉴 4종 완전 이식** (`홈` 재생목록 `+` 버튼 & `모두 보기` 우측 상단 `+` 메뉴!)
+  - **`URL 추가`**: 지니 또는 Spotify 공유 URL 입력(붙여넣기 지원) → 공식 `/music-playlists/import-jobs` 비동기 매칭 & 실시간 폴링 (+ 진행 중 작업 자동 복구, Spotify `온라인 검색 보조` 토글, `전체 곡`/`매칭된 곡만` 선택!)
+  - **`태그 추가`**: 공식 `/music-playlists/tags` 연동 (태그 최대 5개 · 트렌드 최대 2개 선택/저장/해제)
+  - **`새 음악 재생목록 추가`**: 이름 입력으로 즉시 생성
+  - **`위치 편집`**: 공식 `/music-playlists/order` 드래그 순서 변경
+
 ## v1.0.7m-ios (Instant Next-Track Prefetch)
 - **다음 1~2곡 백그라운드 프리페치 추가 (0.00초 즉시 전환!)**
   - 현재 곡 재생이 안정화된 직후, 대기열 다음 **최대 2곡**을 순차적으로 미리 `stream_cache`에 저장 (서버 부하 제로)

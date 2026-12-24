@@ -16,6 +16,9 @@ struct HomeView: View {
     @State private var showServerMenu = false
     @State private var showCardSize = false
     @State private var showCreatePlaylist = false
+    @State private var showUrlImport = false
+    @State private var showTagPicker = false
+    @State private var showPlaylistOrder = false
     @State private var newPlaylistName = ""
     @State private var hasLoadedSnapshot = false
 
@@ -129,6 +132,15 @@ struct HomeView: View {
             }
             Button("취소", role: .cancel) {}
         }
+        .sheet(isPresented: $showUrlImport) {
+            PlaylistUrlImportSheet()
+        }
+        .sheet(isPresented: $showTagPicker) {
+            PlaylistTagSheet()
+        }
+        .sheet(isPresented: $showPlaylistOrder) {
+            PlaylistOrderSheet(playlists: systemPlaylists + playlists)
+        }
         .task {
             if !hasLoadedSnapshot {
                 hasLoadedSnapshot = true
@@ -237,10 +249,31 @@ struct HomeView: View {
 
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 12) {
                 Text("재생목록")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
+                Menu {
+                    Button {
+                        showUrlImport = true
+                    } label: { Label("URL 추가", systemImage: "link") }
+                    Button {
+                        showTagPicker = true
+                    } label: { Label("태그 추가", systemImage: "tag") }
+                    Button {
+                        newPlaylistName = ""
+                        showCreatePlaylist = true
+                    } label: { Label("새 음악 재생목록 추가", systemImage: "plus.square") }
+                    if !playlists.isEmpty {
+                        Button {
+                            showPlaylistOrder = true
+                        } label: { Label("위치 편집", systemImage: "arrow.up.arrow.down") }
+                    }
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(ShyniTheme.accent)
+                }
                 Spacer()
                 NavigationLink("모두 보기") {
                     SectionListView(kind: .playlists)

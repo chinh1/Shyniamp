@@ -16,6 +16,9 @@ struct SectionListView: View {
     @State private var playlists: [Playlist] = []
     @State private var loading = false
     @State private var showCreate = false
+    @State private var showUrlImport = false
+    @State private var showTagPicker = false
+    @State private var showOrderEdit = false
     @State private var newName = ""
     @State private var showClearConfirm = false
     @State private var renameTarget: Playlist? = nil
@@ -135,9 +138,22 @@ struct SectionListView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if case .playlists = kind {
-                    Button {
-                        newName = ""
-                        showCreate = true
+                    Menu {
+                        Button {
+                            showUrlImport = true
+                        } label: { Label("URL 추가", systemImage: "link") }
+                        Button {
+                            showTagPicker = true
+                        } label: { Label("태그 추가", systemImage: "tag") }
+                        Button {
+                            newName = ""
+                            showCreate = true
+                        } label: { Label("새 음악 재생목록 추가", systemImage: "plus.square") }
+                        if !playlists.isEmpty {
+                            Button {
+                                showOrderEdit = true
+                            } label: { Label("위치 편집", systemImage: "arrow.up.arrow.down") }
+                        }
                     } label: { Image(systemName: "plus") }
                 }
                 if case .recent = kind, !history.recentEntries.isEmpty {
@@ -152,6 +168,15 @@ struct SectionListView: View {
                         .presentationCompactAdaptation(.popover)
                 }
             }
+        }
+        .sheet(isPresented: $showUrlImport) {
+            PlaylistUrlImportSheet()
+        }
+        .sheet(isPresented: $showTagPicker) {
+            PlaylistTagSheet()
+        }
+        .sheet(isPresented: $showOrderEdit) {
+            PlaylistOrderSheet(playlists: playlists)
         }
         .alert("새 재생목록 만들기", isPresented: $showCreate) {
             TextField("재생목록 이름", text: $newName)
