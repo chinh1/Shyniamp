@@ -793,27 +793,27 @@ struct NowPlayingView: View {
                                             idx: idx
                                         )
 
-                                        VStack(alignment: .leading, spacing: 4) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             Text(line.text)
-                                                .font(.system(size: 27, weight: .bold))
-                                                .foregroundStyle(Color.white.opacity(lineOpacity))
+                                                .font(.system(size: 28, weight: .heavy))
+                                                .foregroundStyle(isActive ? Color.white : Color.white.opacity(lineOpacity))
                                                 .lineSpacing(3)
 
                                             if prefs.lyricsTranslateOn, let tr = translatedLines[idx], !tr.isEmpty {
                                                 Text(tr)
-                                                    .font(.system(size: 16.5, weight: .semibold))
-                                                    .foregroundStyle(Color.white.opacity(isActive ? 0.78 : max(0.14, lineOpacity * 0.78)))
+                                                    .font(.system(size: 17, weight: .semibold))
+                                                    .foregroundStyle(Color.white.opacity(isActive ? 0.84 : max(0.14, lineOpacity * 0.78)))
                                                     .lineSpacing(2)
                                                     .transition(.opacity.combined(with: .move(edge: .top)))
                                             }
                                         }
                                         .multilineTextAlignment(.leading)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .scaleEffect(isActive ? 1.02 : (isUserScrollingLyrics ? 0.98 : 0.94), anchor: .leading)
-                                        .blur(radius: blurRadius)
-                                        .shadow(color: isActive ? Color.white.opacity(0.24) : .clear, radius: 10)
+                                        .scaleEffect(isActive ? 1.0 : (isUserScrollingLyrics ? 0.97 : 0.94), anchor: .leading)
+                                        .blur(radius: isActive ? 0 : blurRadius)
+                                        .shadow(color: isActive ? Color.black.opacity(0.28) : .clear, radius: 4, y: 1)
                                         .contentShape(Rectangle())
-                                        .animation(.spring(response: 0.36, dampingFraction: 0.84), value: currentIdx)
+                                        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: currentIdx)
                                         .animation(.easeOut(duration: 0.22), value: isUserScrollingLyrics)
                                         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: prefs.lyricsTranslateOn)
                                         .id(idx)
@@ -1099,29 +1099,34 @@ struct NowPlayingView: View {
 
     private func appleLyricOpacity(isActive: Bool, isPast: Bool, dist: Int, hasActive: Bool) -> Double {
         if isUserScrollingLyrics {
-            return isActive ? 1.0 : 0.65
+            return isActive ? 1.0 : 0.68
         }
         guard hasActive else {
-            return dist == 1 ? 0.68 : max(0.22, 0.55 - Double(dist - 1) * 0.1)
+            return dist == 1 ? 0.72 : max(0.20, 0.52 - Double(dist - 1) * 0.1)
         }
         if isActive { return 1.0 }
         let base: Double
         switch dist {
-        case 1: base = 0.50
-        case 2: base = 0.34
-        case 3: base = 0.24
-        default: base = 0.16
+        case 1: base = 0.42
+        case 2: base = 0.28
+        case 3: base = 0.20
+        default: base = 0.14
         }
-        return isPast ? max(0.14, base * 0.85) : base
+        return isPast ? max(0.12, base * 0.85) : base
     }
 
     private func appleLyricBlur(dist: Int, hasActive: Bool, idx: Int) -> CGFloat {
         if isUserScrollingLyrics { return 0 }
         guard hasActive else {
-            return idx <= 1 ? 0 : min(3.2, CGFloat(idx - 1) * 1.1)
+            return idx <= 1 ? 0 : min(2.6, CGFloat(idx - 1) * 0.8)
         }
-        if dist == 0 { return 0 }
-        return min(4.2, CGFloat(dist) * 1.15)
+        switch dist {
+        case 0: return 0
+        case 1: return 0.6
+        case 2: return 1.5
+        case 3: return 2.4
+        default: return 3.2
+        }
     }
 
     // MARK: Lyrics Translation Helpers
@@ -1459,12 +1464,12 @@ private struct AppleMusicAlbumBackdrop: View {
                     .animation(.easeInOut(duration: 0.55), value: ObjectIdentifier(image))
                 }
 
-                // Soft dark scrim so white Apple Music lyrics stay crisp even on bright white album covers
+                // Deeper dark scrim so crisp white lyrics pop strongly even on bright/pastel album covers
                 LinearGradient(
                     stops: [
-                        .init(color: Color.black.opacity(0.32), location: 0.0),
-                        .init(color: Color.black.opacity(0.18), location: 0.45),
-                        .init(color: Color.black.opacity(0.42), location: 1.0)
+                        .init(color: Color.black.opacity(0.38), location: 0.0),
+                        .init(color: Color.black.opacity(0.30), location: 0.45),
+                        .init(color: Color.black.opacity(0.48), location: 1.0)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
