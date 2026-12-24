@@ -27,8 +27,9 @@ struct NowPlayingView: View {
     @State private var dragOffsetY: CGFloat = 0
     @State private var swipeOffsetX: CGFloat = 0
     @State private var swipeAxis: SwipeAxis = .none
-    @State private var swipeHapticArmed = false
     @State private var didJustSwipe = false
+    @State private var carouselWidth: CGFloat = UIScreen.main.bounds.width
+    @State private var isTransitioningTrack = false
     @State private var isScrubbing = false
     @State private var scrubMs: Int64 = 0
     @State private var showEqSheet = false
@@ -193,12 +194,11 @@ struct NowPlayingView: View {
                         .padding(.bottom, 16)
                         .onTapGesture { dismiss() }
 
-                    // Hero area: Artwork / Visualizer
+                    // Hero area: Spotify-style 3-card Artwork Carousel / Visualizer
                     heroFrame(item: item)
-                        .padding(.horizontal, 26)
                         .padding(.bottom, 26)
 
-                    // Metadata + quality badge (also supports Apple Music iOS 26.1 horizontal swipe!)
+                    // Metadata + quality badge
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title)
                             .font(.system(size: 24, weight: .bold))
@@ -246,8 +246,8 @@ struct NowPlayingView: View {
                         }
                         .padding(.top, 4)
                     }
-                    .offset(x: swipeOffsetX)
-                    .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
+                    .offset(x: swipeOffsetX * 0.22)
+                    .opacity(1.0 - min(0.55, abs(swipeOffsetX) / max(1, carouselWidth * 0.72)))
                     .padding(.horizontal, 26)
                     .padding(.bottom, 16)
                     .contentShape(Rectangle())
@@ -447,17 +447,10 @@ struct NowPlayingView: View {
                 }
             }
 
-    // MARK: Unified Axis-Locked Swipe (Dismiss + Live Horizontal Track Skip)
-
-    private func dampedSwipeX(_ dx: CGFloat) -> CGFloat {
-        let sign: CGFloat = dx >= 0 ? 1 : -1
-        let mag = abs(dx)
-        if mag <= 75 { return sign * mag * 0.62 }
-        return sign * (75 * 0.62 + (mag - 75) * 0.22)
-    }
+    // MARK: Unified Axis-Locked Swipe (Dismiss + Quiet Spotify-Style Carousel)
 
     private func handleUnifiedDragChanged(_ value: DragGesture.Value, allowVerticalDismiss: Bool) {
-        guard !isScrubbing else { return }
+        guard !isScrubbing, !isTransitioningTrack else { return }
         let dx = value.translation.width
         let dy = value.translation.height
 
@@ -472,14 +465,14 @@ struct NowPlayingView: View {
         }
 
         if swipeAxis == .horizontal {
-            swipeOffsetX = dampedSwipeX(dx)
-            let canGoForward = dx < 0 && playback.hasNext
-            let canGoBack = dx > 0 && !playback.queue.isEmpty
-            if (canGoForward || canGoBack) && abs(dx) >= 44 && !swipeHapticArmed {
-                swipeHapticArmed = true
-                Haptics.selection()
-            } else if abs(dx) < 36 && swipeHapticArmed {
-                swipeHapticArmed = false
+            let pageW = max(1, carouselWidth)
+            let hasPrev = playback.previousItemForCarousel != nil
+            let hasNext = playback.nextItemForCarousel != nil
+
+            if dx < 0 {
+                swipeOffsetX = hasNext ? max(-pageW, dx) : dx * 0.22
+            } else {
+                swipeOffsetX = hasPrev ? min(pageW, dx) : dx * 0.22
             }
         } else if swipeAxis == .vertical && dy > 0 {
             dragOffsetY = dy * 0.65
@@ -494,19 +487,24 @@ struct NowPlayingView: View {
         let axis = swipeAxis
 
         swipeAxis = .none
-        swipeHapticArmed = false
 
         if axis == .horizontal {
             didJustSwipe = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                 didJustSwipe = false
             }
-            if (dx < -44 || predictedDx < -140) && playback.hasNext {
-                triggerTrackSkip(forward: true)
-            } else if (dx > 44 || predictedDx > 140) && !playback.queue.isEmpty {
-                triggerTrackSkip(forward: false)
+            let pageW = max(1, carouselWidth)
+            let distThreshold = pageW * 0.24
+            let flickThreshold = pageW * 0.36
+            let hasPrev = playback.previousItemForCarousel != nil
+            let hasNext = playback.nextItemForCarousel != nil
+
+            if (dx < -distThreshold || predictedDx < -flickThreshold) && hasNext {
+                completeCarouselSkip(forward: true, pageW: pageW)
+            } else if (dx > distThreshold || predictedDx > flickThreshold) && hasPrev {
+                completeCarouselSkip(forward: false, pageW: pageW)
             } else {
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
                     swipeOffsetX = 0
                 }
             }
@@ -514,100 +512,115 @@ struct NowPlayingView: View {
             if dy > 110 || predictedDy > 260 {
                 dismiss()
             } else {
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
                     dragOffsetY = 0
                 }
             }
         } else if swipeOffsetX != 0 || dragOffsetY != 0 {
-            withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
                 swipeOffsetX = 0
                 dragOffsetY = 0
             }
         }
     }
 
-    private func triggerTrackSkip(forward: Bool) {
-        Haptics.light()
-        let nudge: CGFloat = forward ? -34 : 34
-        withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
-            swipeOffsetX = nudge
+    private func completeCarouselSkip(forward: Bool, pageW: CGFloat) {
+        guard !isTransitioningTrack else { return }
+        isTransitioningTrack = true
+        let targetOffset: CGFloat = forward ? -pageW : pageW
+        withAnimation(.easeOut(duration: 0.24)) {
+            swipeOffsetX = targetOffset
         }
-        if forward {
-            playback.next(manual: true)
-        } else {
-            playback.previous()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.80)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                if forward {
+                    playback.next(manual: true)
+                } else {
+                    playback.previous(force: true)
+                }
                 swipeOffsetX = 0
             }
+            isTransitioningTrack = false
         }
     }
 
-    // MARK: Hero Frame (Artwork / Visualizer)
+    // MARK: Hero Frame (Spotify-Style 3-Card Artwork Carousel / Visualizer)
+
+    @ViewBuilder
+    private func carouselArtworkCard(for target: QueueItem, size: CGFloat, isCurrent: Bool) -> some View {
+        ShyniArtworkView(
+            urlString: target.artworkUrl,
+            localPath: target.artworkFile,
+            title: target.title,
+            cornerRadius: 16,
+            onImageLoaded: { img in
+                guard isCurrent else { return }
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    artImage = img
+                    artBase = ArtworkPalette.extractBase(from: img)
+                }
+            }
+        )
+        .id(target.uid)
+        .frame(width: size, height: size)
+        .shadow(
+            color: .black.opacity((isCurrent && playback.isPlaying) ? 0.42 : 0.24),
+            radius: (isCurrent && playback.isPlaying) ? 26 : 14,
+            y: (isCurrent && playback.isPlaying) ? 16 : 8
+        )
+        .scaleEffect((isCurrent && !playback.isPlaying && abs(swipeOffsetX) < 1) ? 0.90 : 1.0)
+        .animation(.spring(response: 0.40, dampingFraction: 0.78), value: playback.isPlaying)
+    }
 
     @ViewBuilder
     private func heroFrame(item: QueueItem) -> some View {
-        ZStack {
-            // Subtle side peek indicator when swiping horizontally
-            if abs(swipeOffsetX) > 14 {
-                HStack {
-                    if swipeOffsetX > 0 {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white.opacity(min(0.95, abs(swipeOffsetX) / 48.0)))
-                            .padding(12)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .padding(.leading, 8)
-                        Spacer()
-                    } else {
-                        Spacer()
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white.opacity(min(0.95, abs(swipeOffsetX) / 48.0)))
-                            .padding(12)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .padding(.trailing, 8)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
+        let coverSize = min(360, max(240, carouselWidth - 52))
+        let prevItem = playback.previousItemForCarousel
+        let nextItem = playback.nextItemForCarousel
 
-            Group {
+        GeometryReader { geo in
+            let pageW = max(1, geo.size.width)
+            let cardSize = min(360, max(240, pageW - 52))
+
+            ZStack {
                 if showViz && prefs.vizEnabled {
                     VisualizationView(mode: vizMode, isPlaying: playback.isPlaying)
+                        .frame(width: cardSize, height: cardSize)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .offset(x: swipeOffsetX)
                         .transition(.opacity)
                 } else {
-                    ShyniArtworkView(
-                        urlString: item.artworkUrl,
-                        localPath: item.artworkFile,
-                        title: item.title,
-                        cornerRadius: 16,
-                        onImageLoaded: { img in
-                            withAnimation(.easeInOut(duration: 0.45)) {
-                                artImage = img
-                                artBase = ArtworkPalette.extractBase(from: img)
-                            }
-                        }
-                    )
-                    .shadow(color: .black.opacity(playback.isPlaying ? 0.42 : 0.24), radius: playback.isPlaying ? 26 : 14, y: playback.isPlaying ? 16 : 8)
-                    .scaleEffect(playback.isPlaying ? 1.0 : 0.88)
-                    .animation(.spring(response: 0.45, dampingFraction: 0.72), value: playback.isPlaying)
-                    .transition(.opacity)
+                    if let prev = prevItem {
+                        carouselArtworkCard(for: prev, size: cardSize, isCurrent: false)
+                            .offset(x: -pageW + swipeOffsetX)
+                    }
+
+                    carouselArtworkCard(for: item, size: cardSize, isCurrent: true)
+                        .offset(x: swipeOffsetX)
+
+                    if let next = nextItem {
+                        carouselArtworkCard(for: next, size: cardSize, isCurrent: false)
+                            .offset(x: pageW + swipeOffsetX)
+                    }
                 }
             }
-            .offset(x: swipeOffsetX)
-            .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
+            .frame(width: pageW, height: cardSize + 10)
+            .clipped()
+            .contentShape(Rectangle())
+            .onAppear {
+                if pageW > 0 { carouselWidth = pageW }
+            }
+            .onChange(of: geo.size.width) { _, w in
+                if w > 0 { carouselWidth = w }
+            }
         }
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: 360)
-        .contentShape(Rectangle())
+        .frame(height: coverSize + 10)
         .onTapGesture {
-            guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
+            guard !didJustSwipe && abs(swipeOffsetX) < 6 && !isTransitioningTrack else { return }
             if prefs.vizEnabled {
-                Haptics.selection()
                 withAnimation(.easeInOut(duration: 0.25)) {
                     showViz.toggle()
                     prefs.vizOn = showViz
@@ -615,8 +628,7 @@ struct NowPlayingView: View {
             }
         }
         .onLongPressGesture(minimumDuration: 0.45) {
-            guard swipeAxis == .none && abs(swipeOffsetX) < 6 else { return }
-            Haptics.medium()
+            guard swipeAxis == .none && abs(swipeOffsetX) < 6 && !isTransitioningTrack else { return }
             showVizPicker = true
         }
     }
@@ -663,11 +675,13 @@ struct NowPlayingView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .offset(x: swipeOffsetX * 0.75)
-                    .opacity(1.0 - min(0.32, abs(swipeOffsetX) / 220.0))
+                    .offset(x: swipeOffsetX * 0.55)
+                    .opacity(1.0 - min(0.55, abs(swipeOffsetX) / max(1, carouselWidth * 0.72)))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
+                        guard !didJustSwipe && abs(swipeOffsetX) < 6 && !isTransitioningTrack else { return }
                         Haptics.selection()
                         withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                             showLyrics = false

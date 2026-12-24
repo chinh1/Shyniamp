@@ -46,6 +46,30 @@ final class PlaybackManager {
         }
         return currentIndex > 0
     }
+    var previousItemForCarousel: QueueItem? {
+        guard !queue.isEmpty else { return nil }
+        if shuffleEnabled && shuffledOrder.count == queue.count,
+           let pos = shuffledOrder.firstIndex(of: currentIndex) {
+            if pos > 0 { return queue[shuffledOrder[pos - 1]] }
+            if repeatMode == .all, let last = shuffledOrder.last { return queue[last] }
+            return nil
+        }
+        if currentIndex > 0 { return queue[currentIndex - 1] }
+        if repeatMode == .all { return queue[queue.count - 1] }
+        return nil
+    }
+    var nextItemForCarousel: QueueItem? {
+        guard !queue.isEmpty else { return nil }
+        if shuffleEnabled && shuffledOrder.count == queue.count,
+           let pos = shuffledOrder.firstIndex(of: currentIndex) {
+            if pos + 1 < shuffledOrder.count { return queue[shuffledOrder[pos + 1]] }
+            if repeatMode == .all, let first = shuffledOrder.first { return queue[first] }
+            return nil
+        }
+        if currentIndex + 1 < queue.count { return queue[currentIndex + 1] }
+        if repeatMode == .all { return queue[0] }
+        return nil
+    }
     var prevItems: [(offset: Int, item: QueueItem)] {
         guard currentIndex > 0, !queue.isEmpty else { return [] }
         return (0..<currentIndex).map { ($0, queue[$0]) }
@@ -379,9 +403,9 @@ final class PlaybackManager {
         }
     }
 
-    func previous() {
+    func previous(force: Bool = false) {
         guard !queue.isEmpty else { return }
-        if positionMs > Self.prevRestartThresholdMs || !hasPrevious {
+        if (!force && positionMs > Self.prevRestartThresholdMs) || !hasPrevious {
             seek(toMs: 0, immediate: true)
             return
         }

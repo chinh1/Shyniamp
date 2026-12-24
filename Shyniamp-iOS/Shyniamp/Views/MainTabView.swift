@@ -208,9 +208,10 @@ private struct FloatingMiniPlayer: View {
     @State private var playback = PlaybackManager.shared
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
     @State private var swipeOffsetX: CGFloat = 0
-    @State private var swipeHapticArmed = false
     @State private var didJustSwipe = false
     @State private var miniDragAxis: Int = 0 // 0 none, 1 horizontal, 2 vertical
+    @State private var carouselWidth: CGFloat = 240
+    @State private var isTransitioning = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var progress: Double {
@@ -226,9 +227,49 @@ private struct FloatingMiniPlayer: View {
         return ShyniTheme.card.opacity(0.86)
     }
 
+    @ViewBuilder
+    private func miniTrackSlot(_ target: QueueItem, width: CGFloat, isCurrent: Bool) -> some View {
+        HStack(spacing: 12) {
+            ShyniArtworkView(
+                urlString: target.artworkUrl,
+                localPath: target.artworkFile,
+                title: target.title,
+                cornerRadius: 9,
+                onImageLoaded: { img in
+                    guard isCurrent else { return }
+                    artBase = ArtworkPalette.extractBase(from: img)
+                }
+            )
+            .id(target.uid)
+            .frame(width: 48, height: 48)
+            .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+
+            VStack(alignment: .leading, spacing: 1) {
+                if isCurrent {
+                    MarqueeText(
+                        text: target.title,
+                        font: .system(size: 15.5, weight: .semibold),
+                        color: ShyniTheme.text
+                    )
+                } else {
+                    Text(target.title)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(ShyniTheme.text)
+                        .lineLimit(1)
+                }
+                Text(target.artist.isEmpty ? target.album : target.artist)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(ShyniTheme.text2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: width, height: 48)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Top 2.5pt amber progress bar
+            // Top 2.5pt accent progress bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.10))
@@ -239,34 +280,36 @@ private struct FloatingMiniPlayer: View {
             .frame(height: 2.5)
             .padding(.horizontal, 14)
 
-            HStack(spacing: 12) {
-                ShyniArtworkView(
-                    urlString: item.artworkUrl,
-                    localPath: item.artworkFile,
-                    title: item.title,
-                    cornerRadius: 9,
-                    onImageLoaded: { img in
-                        artBase = ArtworkPalette.extractBase(from: img)
+            HStack(spacing: 8) {
+                GeometryReader { geo in
+                    let slotW = max(1, geo.size.width)
+                    let prevItem = playback.previousItemForCarousel
+                    let nextItem = playback.nextItemForCarousel
+
+                    ZStack(alignment: .leading) {
+                        if let prev = prevItem {
+                            miniTrackSlot(prev, width: slotW, isCurrent: false)
+                                .offset(x: -slotW + swipeOffsetX)
+                        }
+
+                        miniTrackSlot(item, width: slotW, isCurrent: true)
+                            .offset(x: swipeOffsetX)
+
+                        if let next = nextItem {
+                            miniTrackSlot(next, width: slotW, isCurrent: false)
+                                .offset(x: slotW + swipeOffsetX)
+                        }
                     }
-                )
-                .frame(width: 48, height: 48)
-                .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    MarqueeText(
-                        text: item.title,
-                        font: .system(size: 15.5, weight: .semibold),
-                        color: ShyniTheme.text
-                    )
-                    Text(item.artist.isEmpty ? item.album : item.artist)
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(ShyniTheme.text2)
-                        .lineLimit(1)
+                    .frame(width: slotW, height: 48, alignment: .leading)
+                    .clipped()
+                    .onAppear {
+                        if slotW > 0 { carouselWidth = slotW }
+                    }
+                    .onChange(of: geo.size.width) { _, w in
+                        if w > 0 { carouselWidth = w }
+                    }
                 }
-                .offset(x: swipeOffsetX * 0.72)
-                .opacity(1.0 - min(0.35, abs(swipeOffsetX) / 140.0))
-
-                Spacer(minLength: 4)
+                .frame(height: 48)
 
                 // Play / Pause with buffering ring
                 Button {
@@ -316,13 +359,13 @@ private struct FloatingMiniPlayer: View {
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 16, y: 6)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !didJustSwipe && abs(swipeOffsetX) < 6 else { return }
-            Haptics.light()
+            guard !didJustSwipe && abs(swipeOffsetX) < 6 && !isTransitioning else { return }
             playback.showNowPlaying = true
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 10, coordinateSpace: .local)
                 .onChanged { value in
+                    guard !isTransitioning else { return }
                     let dx = value.translation.width
                     let dy = value.translation.height
                     if miniDragAxis == 0 {
@@ -335,15 +378,11 @@ private struct FloatingMiniPlayer: View {
                         }
                     }
                     if miniDragAxis == 1 {
-                        let sign: CGFloat = dx >= 0 ? 1 : -1
-                        let mag = abs(dx)
-                        swipeOffsetX = sign * (mag <= 60 ? mag * 0.65 : 60 * 0.65 + (mag - 60) * 0.22)
-                        let canGo = (dx < 0 && playback.hasNext) || (dx > 0 && !playback.queue.isEmpty)
-                        if canGo && mag >= 42 && !swipeHapticArmed {
-                            swipeHapticArmed = true
-                            Haptics.selection()
-                        } else if mag < 34 && swipeHapticArmed {
-                            swipeHapticArmed = false
+                        let slotW = max(1, carouselWidth)
+                        if dx < 0 {
+                            swipeOffsetX = playback.nextItemForCarousel != nil ? max(-slotW, dx) : dx * 0.22
+                        } else {
+                            swipeOffsetX = playback.previousItemForCarousel != nil ? min(slotW, dx) : dx * 0.22
                         }
                     }
                 }
@@ -353,50 +392,53 @@ private struct FloatingMiniPlayer: View {
                     let predictedDx = value.predictedEndTranslation.width
                     let axis = miniDragAxis
                     miniDragAxis = 0
-                    swipeHapticArmed = false
 
                     if axis == 2 || (axis == 0 && dy < -35 && abs(dy) > abs(dx) * 1.2) {
-                        Haptics.light()
                         playback.showNowPlaying = true
                     } else if axis == 1 {
                         didJustSwipe = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                             didJustSwipe = false
                         }
-                        if (dx < -42 || predictedDx < -130) && playback.hasNext {
-                            Haptics.light()
-                            withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
-                                swipeOffsetX = -32
-                            }
-                            playback.next(manual: true)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
-                                    swipeOffsetX = 0
-                                }
-                            }
-                        } else if (dx > 42 || predictedDx > 130) && !playback.queue.isEmpty {
-                            Haptics.light()
-                            withAnimation(.spring(response: 0.14, dampingFraction: 0.88)) {
-                                swipeOffsetX = 32
-                            }
-                            playback.previous()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
-                                    swipeOffsetX = 0
-                                }
-                            }
+                        let slotW = max(1, carouselWidth)
+                        if (dx < -slotW * 0.26 || predictedDx < -slotW * 0.42) && playback.nextItemForCarousel != nil {
+                            completeMiniSkip(forward: true, slotW: slotW)
+                        } else if (dx > slotW * 0.26 || predictedDx > slotW * 0.42) && playback.previousItemForCarousel != nil {
+                            completeMiniSkip(forward: false, slotW: slotW)
                         } else {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                                 swipeOffsetX = 0
                             }
                         }
                     } else if swipeOffsetX != 0 {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                             swipeOffsetX = 0
                         }
                     }
                 }
         )
+    }
+
+    private func completeMiniSkip(forward: Bool, slotW: CGFloat) {
+        guard !isTransitioning else { return }
+        isTransitioning = true
+        let target: CGFloat = forward ? -slotW : slotW
+        withAnimation(.easeOut(duration: 0.22)) {
+            swipeOffsetX = target
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                if forward {
+                    playback.next(manual: true)
+                } else {
+                    playback.previous(force: true)
+                }
+                swipeOffsetX = 0
+            }
+            isTransitioning = false
+        }
     }
 }
 
