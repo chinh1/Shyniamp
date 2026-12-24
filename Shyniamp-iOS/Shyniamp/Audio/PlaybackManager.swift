@@ -70,6 +70,8 @@ final class PlaybackManager {
     // MARK: Tracking & Timers
     private var tickTimer: Timer?
     private var loadTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
+    private var prefetchingCacheKey: String?
     private var transcodeSeekWork: DispatchWorkItem?
     private var resolvedStream: ResolvedStream?
     private var trackStartBitrate: Int = 0
@@ -89,6 +91,7 @@ final class PlaybackManager {
     private static let progressThrottleMs: Int64 = 15000
     private static let bufferTimeoutSec: TimeInterval = 60
     private static let radioTriggerRemainingMs: Int64 = 20000
+    private static let prefetchLookahead = 2
 
     private init() {
         configureAudioSession()
@@ -229,6 +232,7 @@ final class PlaybackManager {
             queue.append(contentsOf: newItems)
         }
         saveState()
+        if !isBuffering { scheduleNextTrackPrefetch() }
         ToastCenter.shared.show(playNext ? "다음 곡으로 추가했습니다" : "\(newItems.count)곡을 대기열에 추가했습니다")
     }
 
@@ -252,6 +256,7 @@ final class PlaybackManager {
         } else {
             queue.remove(at: index)
             if index < currentIndex { currentIndex -= 1 }
+            if !isBuffering { scheduleNextTrackPrefetch() }
         }
         saveState()
     }
@@ -261,6 +266,7 @@ final class PlaybackManager {
         let item = queue.remove(at: from)
         queue.insert(item, at: to)
         saveState()
+        if !isBuffering { scheduleNextTrackPrefetch() }
     }
 
     // MARK: Transport Controls
@@ -316,6 +322,9 @@ final class PlaybackManager {
     }
 
     func stop() {
+        loadTask?.cancel()
+        prefetchTask?.cancel()
+        prefetchingCacheKey = nil
         reportStoppedForCurrent()
         stopAllPlayers()
         queue.removeAll()
@@ -427,12 +436,14 @@ final class PlaybackManager {
         shuffleEnabled.toggle()
         rebuildShuffleOrder()
         saveState()
+        if !isBuffering { scheduleNextTrackPrefetch() }
     }
 
     func cycleRepeat() {
         Haptics.selection()
         repeatMode = repeatMode.next
         saveState()
+        if !isBuffering { scheduleNextTrackPrefetch() }
     }
 
     func retryCurrent() {
@@ -444,6 +455,8 @@ final class PlaybackManager {
 
     private func loadCurrentAndPlay(autoPlay: Bool, seekMs: Int64) {
         loadTask?.cancel()
+        prefetchTask?.cancel()
+        prefetchingCacheKey = nil
         stopAllPlayers()
         guard let item = currentItem else { return }
 
@@ -664,10 +677,111 @@ final class PlaybackManager {
                     )
                 }
             }
+            scheduleNextTrackPrefetch()
         } catch {
             // Fallback: local file AVPlayer (for exotic codecs AVAudioFile can't open)
             isUsingLocalEngine = false
             startAVPlayer(urlString: url.absoluteString, headers: [:], seekMs: seekMs, autoPlay: autoPlay, item: item)
+            scheduleNextTrackPrefetch()
+        }
+    }
+
+    // MARK: Next-Track Background Prefetch (Sequential, Zero Server Spam)
+
+    private func upcomingItemsForPrefetch() -> [QueueItem] {
+        guard !queue.isEmpty else { return [] }
+        var indices: [Int] = []
+        if shuffleEnabled && shuffledOrder.count == queue.count,
+           let pos = shuffledOrder.firstIndex(of: currentIndex) {
+            for step in 1...Self.prefetchLookahead {
+                let nextPos = pos + step
+                if nextPos < shuffledOrder.count {
+                    indices.append(shuffledOrder[nextPos])
+                } else if repeatMode == .all && queue.count > 1 {
+                    let wrapped = nextPos % shuffledOrder.count
+                    if wrapped != pos { indices.append(shuffledOrder[wrapped]) }
+                }
+            }
+        } else {
+            for step in 1...Self.prefetchLookahead {
+                let nextIdx = currentIndex + step
+                if nextIdx < queue.count {
+                    indices.append(nextIdx)
+                } else if repeatMode == .all && queue.count > 1 {
+                    let wrapped = nextIdx % queue.count
+                    if wrapped != currentIndex { indices.append(wrapped) }
+                }
+            }
+        }
+        return indices.compactMap { queue.indices.contains($0) ? queue[$0] : nil }
+    }
+
+    private func scheduleNextTrackPrefetch() {
+        prefetchTask?.cancel()
+        prefetchingCacheKey = nil
+        guard PrefsStore.shared.configured, PrefsStore.shared.isConnected else { return }
+
+        let bitrate = PrefsStore.shared.bitrateKbps
+        let candidates = upcomingItemsForPrefetch().filter { item in
+            if let local = item.downloadFile, FileManager.default.fileExists(atPath: local) { return false }
+            if DownloadManager.shared.downloadedRef(originKey: item.originKey, lib: item.lib, itemId: item.itemId) != nil { return false }
+            let key = Self.streamCacheKey(item: item, bitrate: bitrate)
+            return Self.findCachedStream(key: key) == nil
+        }
+        guard !candidates.isEmpty else { return }
+
+        prefetchTask = Task {
+            // Brief settle delay so the active track always gets full bandwidth first
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            for item in candidates {
+                if Task.isCancelled { break }
+                let key = Self.streamCacheKey(item: item, bitrate: bitrate)
+                if Self.findCachedStream(key: key) != nil { continue }
+
+                await MainActor.run { self.prefetchingCacheKey = key }
+                defer {
+                    Task { @MainActor in
+                        if self.prefetchingCacheKey == key { self.prefetchingCacheKey = nil }
+                    }
+                }
+                do {
+                    let ref = LibRef.from(lib: item.lib, originKey: item.originKey)
+                    let resolved = try await ShyniApi.shared.resolveStream(ref: ref, itemId: item.itemId, startMs: 0, bitrateOverride: bitrate)
+                    if Task.isCancelled { break }
+                    let headers = try await ShyniApi.shared.streamHeaders(for: ref)
+                    guard let streamURL = URL(string: resolved.url) else { continue }
+
+                    var req = URLRequest(url: streamURL)
+                    req.timeoutInterval = 45
+                    headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+
+                    let (tmpURL, resp) = try await ShyniApi.shared.streamDownloadSession().download(for: req)
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: tmpURL)
+                        break
+                    }
+                    guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                        try? FileManager.default.removeItem(at: tmpURL)
+                        continue
+                    }
+                    let ext = Self.streamExtension(
+                        response: http,
+                        fallbackCodec: bitrate > 0 ? "MP3" : item.codec
+                    )
+                    let destURL = Self.streamCacheDir().appendingPathComponent("\(key).\(ext)")
+                    let tmpSize = (try? FileManager.default.attributesOfItem(atPath: tmpURL.path)[.size] as? Int64) ?? 0
+                    guard tmpSize >= 1024 else {
+                        try? FileManager.default.removeItem(at: tmpURL)
+                        continue
+                    }
+                    try? FileManager.default.removeItem(at: destURL)
+                    try FileManager.default.moveItem(at: tmpURL, to: destURL)
+                    Self.pruneStreamCache()
+                } catch {
+                    if Task.isCancelled { break }
+                    // Silently ignore prefetch failures; real load will surface errors if needed
+                }
+            }
         }
     }
 
@@ -687,10 +801,13 @@ final class PlaybackManager {
     private static func findCachedStream(key: String) -> URL? {
         let dir = streamCacheDir()
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return nil }
-        return files.first { url in
+        guard let match = files.first(where: { url in
             url.lastPathComponent.hasPrefix(key + ".") &&
             ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 1024
-        }
+        }) else { return nil }
+        // Touch modification date for LRU retention
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: match.path)
+        return match
     }
 
     private static func streamExtension(response: HTTPURLResponse, fallbackCodec: String?) -> String {
@@ -1065,6 +1182,7 @@ final class PlaybackManager {
             await MainActor.run {
                 self.queue.append(contentsOf: items)
                 self.saveState()
+                self.scheduleNextTrackPrefetch()
                 ToastCenter.shared.show(radioToastText(titles: items.map(\.title)))
             }
         }
