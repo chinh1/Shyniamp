@@ -1128,7 +1128,7 @@ actor ShyniApi {
                 requestId: reqId,
                 status: status,
                 pollAfterMs: poll,
-                playlistId: intValue(pl["id"]) ?? intValue(pl["playlist_id"]),
+                playlistId: intValue(pl["id"]) ?? intValue(pl["playlist_id"]) ?? intValue(json["playlist_id"]),
                 playlistName: firstString(pl, ["name", "title"]) ?? "재생목록",
                 trackCount: intValue(pl["track_count"]) ?? 0,
                 unmatchedCount: intValue(pl["unmatched_count"]) ?? 0,
@@ -1389,9 +1389,22 @@ actor ShyniApi {
             else if metaType == 10 || typeStr == "track" { kind = PrefsStore.searchTrack }
             else { continue }
             guard kindsMask & kind != 0 else { continue }
-            guard let id = intValue(d["id"]) ?? intValue(d["metadata_item_id"]) else { continue }
-            let lib = intValue(d["library_view_id"]) ?? intValue(d["lib"]) ?? defaultLib
-            let origin = d["source_server_id"].flatMap(intValue).map { "r\($0)" } ?? defaultOrigin
+            let sourceDict = d["source"] as? [String: Any]
+            let originServerId = intValue(d["source_server_id"]) ?? sourceDict.flatMap { intValue($0["server_id"]) }
+            let origin = originServerId.map { "r\($0)" } ?? defaultOrigin
+            let id: Int?
+            if origin == "local" {
+                id = intValue(d["metadata_item_id"]) ?? intValue(d["item_id"]) ?? intValue(d["id"])
+            } else {
+                id = intValue(d["source_track_id"]) ?? intValue(d["metadata_item_id"]) ?? intValue(d["item_id"]) ?? intValue(d["id"]) ?? sourceDict.flatMap { intValue($0["track_id"]) }
+            }
+            guard let id else { continue }
+            let lib: Int
+            if origin == "local" {
+                lib = intValue(d["library_view_id"]) ?? intValue(d["source_library_view_id"]) ?? intValue(d["lib"]) ?? defaultLib
+            } else {
+                lib = intValue(d["source_library_view_id"]) ?? intValue(d["library_view_id"]) ?? sourceDict.flatMap { intValue($0["library_view_id"]) } ?? intValue(d["lib"]) ?? defaultLib
+            }
             let key = "\(origin):\(kind):\(id)"
             if seen.contains(key) { continue }
             seen.insert(key)

@@ -7,7 +7,7 @@ struct PlaylistUrlImportSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var urlText = ""
-    @State private var matchMode = "all"
+    @State private var matchMode = "matched"
     @State private var onlineSearch = false
     @State private var isImporting = false
     @State private var statusMessage: String? = nil
@@ -307,6 +307,9 @@ private struct QuickTrackSearchAddSheet: View {
     @State private var results: [SearchHit] = []
     @State private var searching = false
     @State private var addedIds: Set<String> = []
+    @State private var addingIds: Set<String> = []
+    @State private var inlineNotice: String? = nil
+    @State private var inlineNoticeIsError = false
     @State private var pickerTracks: [Track]? = nil
     @State private var errorMsg: String? = nil
 
@@ -345,7 +348,27 @@ private struct QuickTrackSearchAddSheet: View {
                 .padding(.vertical, 10)
                 .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+
+                if let notice = inlineNotice {
+                    HStack(spacing: 8) {
+                        Image(systemName: inlineNoticeIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.accent)
+                            .font(.system(size: 14))
+                        Text(notice)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.text)
+                            .lineLimit(3)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background((inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.accent).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                }
 
                 if searching {
                     ProgressView("검색 중…")
@@ -366,6 +389,7 @@ private struct QuickTrackSearchAddSheet: View {
                 } else {
                     List(results) { hit in
                         let isAdded = addedIds.contains(hit.id)
+                        let isAdding = addingIds.contains(hit.id)
                         HStack(spacing: 12) {
                             ShyniArtworkView(urlString: hit.thumbUrl, title: hit.title, cornerRadius: 8)
                                 .frame(width: 46, height: 46)
@@ -388,6 +412,13 @@ private struct QuickTrackSearchAddSheet: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 22))
                                         .foregroundStyle(ShyniTheme.accent)
+                                        .frame(minWidth: 50, minHeight: 32)
+                                } else if isAdding {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(ShyniTheme.onAccent)
+                                        .frame(minWidth: 50, minHeight: 30)
+                                        .background(ShyniTheme.accent, in: Capsule())
                                 } else {
                                     Text("추가")
                                         .font(.system(size: 13, weight: .bold))
@@ -397,8 +428,8 @@ private struct QuickTrackSearchAddSheet: View {
                                         .background(ShyniTheme.accent, in: Capsule())
                                 }
                             }
-                            .disabled(isAdded)
-                            .buttonStyle(.plain)
+                            .disabled(isAdded || isAdding)
+                            .buttonStyle(.borderless)
                         }
                         .listRowBackground(ShyniTheme.bg)
                     }
@@ -458,13 +489,26 @@ private struct QuickTrackSearchAddSheet: View {
             pickerTracks = [track]
             return
         }
+        addingIds.insert(hit.id)
+        defer { addingIds.remove(hit.id) }
         do {
             let res = try await ShyniApi.shared.addTrackToPlaylist(playlistId: pid, track: track)
             addedIds.insert(hit.id)
             onAdded()
-            ToastCenter.shared.show(res == .alreadyPresent ? "이미 재생목록에 있는 곡입니다" : "'\(hit.title)' 곡을 추가했습니다")
+            Haptics.success()
+            withAnimation {
+                inlineNoticeIsError = false
+                inlineNotice = res == .alreadyPresent
+                    ? "'\(hit.title)'은(는) 이미 재생목록에 있습니다."
+                    : "'\(hit.title)' 곡을 추가했습니다!"
+            }
         } catch {
-            ToastCenter.shared.show(AppErrors.friendly(error), isError: true)
+            let msg = AppErrors.friendly(error)
+            CrashLog.record("QuickAdd failed", detail: "pid=\(pid) origin=\(hit.originKey) lib=\(hit.lib) id=\(hit.itemId)\n\(msg)")
+            withAnimation {
+                inlineNoticeIsError = true
+                inlineNotice = "추가 실패: \(msg)"
+            }
         }
     }
 }

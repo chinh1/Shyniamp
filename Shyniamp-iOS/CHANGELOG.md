@@ -1,5 +1,12 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Quick-Add Button Fix & Federated Search ID Fix)
+- **`검색해서 추가` → `추가` 버튼 무반응 버그 완벽 수정!**
+  - 모달 시트 뒤에 가려져 안 보이던 토스트 대신 **시트 상단 인라인 성공/오류 배너** + 버튼 내부 **즉시 스피너** 표시
+  - `List` 내부 버튼 `.buttonStyle(.borderless)` 전환으로 탭 씹힘 방지 + 실패 시 `오류 기록` 자동 저장
+  - `parseSearchHits`의 원격(페더레이션) 트랙 ID/라이브러리 파싱 누락(`source_track_id`, `source_library_view_id`, `source`) 수정 + `playlist_id` 최상위 폴백 추가
+  - `URL 추가` 기본 매칭 방식을 `전체 곡` → **`매칭된 곡만`**으로 변경
+
 ## v1.0.7m-ios (Excluded Track Search · LRCLIB Synced Lyrics · Cache Controls · Static Lyrics Mode)
 - **① URL 가져오기 누락 곡 목록 + `검색해서 추가`**
   - 지니/Spotify URL 가져오기 완료 후 `import_report`의 **미매칭 · 재생 소스 없음 곡 리스트**와 제외 사유를 바로 표시
