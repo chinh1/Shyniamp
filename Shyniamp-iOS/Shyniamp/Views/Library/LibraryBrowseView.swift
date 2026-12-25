@@ -128,21 +128,27 @@ struct LibraryBrowseView: View {
 
             let visibleCount = min(pageLimit, displayedAlbums.count)
             let slice = displayedAlbums[..<visibleCount]
+            let triggerIdx = max(0, visibleCount - 6)
             if prefs.libraryBrowseForm == "grid" {
                 LazyVGrid(columns: gridColumns, spacing: 14) {
-                    ForEach(slice) { album in
+                    ForEach(Array(slice.enumerated()), id: \.element.id) { idx, album in
                         NavigationLink {
                             TracksView(mode: .album(album))
                         } label: {
                             AlbumCardView(album: album)
                         }
                         .buttonStyle(.plain)
+                        .onAppear {
+                            if idx >= triggerIdx {
+                                loadNextPage(total: displayedAlbums.count)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
             } else {
                 LazyVStack(spacing: 8) {
-                    ForEach(slice) { album in
+                    ForEach(Array(slice.enumerated()), id: \.element.id) { idx, album in
                         NavigationLink {
                             TracksView(mode: .album(album))
                         } label: {
@@ -164,6 +170,11 @@ struct LibraryBrowseView: View {
                             .padding(.horizontal, 16)
                         }
                         .buttonStyle(.plain)
+                        .onAppear {
+                            if idx >= triggerIdx {
+                                loadNextPage(total: displayedAlbums.count)
+                            }
+                        }
                     }
                 }
             }
@@ -207,21 +218,27 @@ struct LibraryBrowseView: View {
 
             let visibleCount = min(pageLimit, displayedArtists.count)
             let slice = displayedArtists[..<visibleCount]
+            let triggerIdx = max(0, visibleCount - 6)
             if prefs.libraryBrowseForm == "grid" {
                 LazyVGrid(columns: gridColumns, spacing: 14) {
-                    ForEach(slice) { artist in
+                    ForEach(Array(slice.enumerated()), id: \.element.id) { idx, artist in
                         NavigationLink {
                             ArtistAlbumsView(artist: artist, libraryRef: library.ref)
                         } label: {
                             ArtistCardView(artist: artist)
                         }
                         .buttonStyle(.plain)
+                        .onAppear {
+                            if idx >= triggerIdx {
+                                loadNextPage(total: displayedArtists.count)
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
             } else {
                 LazyVStack(spacing: 8) {
-                    ForEach(slice) { artist in
+                    ForEach(Array(slice.enumerated()), id: \.element.id) { idx, artist in
                         NavigationLink {
                             ArtistAlbumsView(artist: artist, libraryRef: library.ref)
                         } label: {
@@ -237,6 +254,11 @@ struct LibraryBrowseView: View {
                             .padding(.horizontal, 16)
                         }
                         .buttonStyle(.plain)
+                        .onAppear {
+                            if idx >= triggerIdx {
+                                loadNextPage(total: displayedArtists.count)
+                            }
+                        }
                     }
                 }
             }
@@ -296,8 +318,8 @@ struct LibraryBrowseView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 10)
+        .padding(.bottom, 12)
         .onAppear {
-            // Auto-paginate cleanly as the user approaches the bottom
             action()
         }
     }
@@ -312,12 +334,23 @@ struct LibraryBrowseView: View {
     // MARK: Sorting & Data Loading
 
     private func rebuildSorted() {
-        if prefs.librarySort == "name" {
-            displayedAlbums = albums.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
-            displayedArtists = artists.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
-        } else {
-            displayedAlbums = albums.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }
-            displayedArtists = artists.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }
+        let sortMode = prefs.librarySort
+        let srcAlbums = albums
+        let srcArtists = artists
+        Task.detached(priority: .userInitiated) {
+            let sortedAlbs: [Album]
+            let sortedArts: [Artist]
+            if sortMode == "name" {
+                sortedAlbs = srcAlbums.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+                sortedArts = srcArtists.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+            } else {
+                sortedAlbs = srcAlbums.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }
+                sortedArts = srcArtists.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }
+            }
+            await MainActor.run {
+                self.displayedAlbums = sortedAlbs
+                self.displayedArtists = sortedArts
+            }
         }
     }
 
@@ -329,7 +362,9 @@ struct LibraryBrowseView: View {
         if let cachedArts = await ShyniApi.shared.cachedArtists(ref: library.ref), !cachedArts.isEmpty {
             artists = cachedArts
         }
-        rebuildSorted()
+        if !albums.isEmpty || !artists.isEmpty {
+            rebuildSorted()
+        }
 
         // 2. Fetch active tab immediately without blocking on the other tab
         if isAlbumsTab {

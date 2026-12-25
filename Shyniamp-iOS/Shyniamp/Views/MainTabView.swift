@@ -48,6 +48,17 @@ struct MainTabView: View {
     @State private var showTotpSheet = false
     @State private var totpContinuation: CheckedContinuation<String?, Never>?
 
+    private var safeBottomInset: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        return max(10, scene?.keyWindow?.safeAreaInsets.bottom ?? 18)
+    }
+
+    private var bottomOverlayInset: CGFloat {
+        let tabBarH: CGFloat = 52 + safeBottomInset
+        let miniH: CGFloat = playback.currentItem != nil ? 76 : 0
+        return tabBarH + miniH + 4
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ShyniTheme.bg.ignoresSafeArea()
@@ -71,7 +82,7 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: playback.currentItem != nil ? 138 : 68)
+                Color.clear.frame(height: bottomOverlayInset)
             }
 
             // Bottom floating stack: Playlist work pill + Glass Mini-Player + Tab Bar
@@ -103,7 +114,7 @@ struct MainTabView: View {
                     Spacer()
                     ToastBannerView(message: msg, isError: toast.isError)
                         .padding(.horizontal, 20)
-                        .padding(.bottom, playback.currentItem != nil ? 152 : 82)
+                        .padding(.bottom, bottomOverlayInset + 14)
                 }
                 .allowsHitTesting(false)
                 .transition(.move(edge: .bottom).combined(with: .opacity))

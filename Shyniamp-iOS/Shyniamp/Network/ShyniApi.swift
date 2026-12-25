@@ -584,24 +584,32 @@ actor ShyniApi {
         return dir.appendingPathComponent("\(kind)_\(String(h, radix: 16)).json")
     }
 
-    func cachedAlbums(ref: LibRef) -> [Album]? {
+    func cachedAlbums(ref: LibRef) async -> [Album]? {
         let key = ref.cacheKey
         if let c = albumsCache[key] { return c.value }
         let url = Self.libraryCacheURL(kind: "albums", key: key)
-        guard let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([Album].self, from: data),
-              !list.isEmpty else { return nil }
+        let list: [Album]? = await Task.detached(priority: .userInitiated) {
+            guard let data = try? Data(contentsOf: url),
+                  let decoded = try? JSONDecoder().decode([Album].self, from: data),
+                  !decoded.isEmpty else { return nil }
+            return decoded
+        }.value
+        guard let list else { return nil }
         albumsCache[key] = (0, list) // ts=0 so next fetch refreshes silently in background
         return list
     }
 
-    func cachedArtists(ref: LibRef) -> [Artist]? {
+    func cachedArtists(ref: LibRef) async -> [Artist]? {
         let key = ref.cacheKey
         if let c = artistsCache[key] { return c.value }
         let url = Self.libraryCacheURL(kind: "artists", key: key)
-        guard let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([Artist].self, from: data),
-              !list.isEmpty else { return nil }
+        let list: [Artist]? = await Task.detached(priority: .userInitiated) {
+            guard let data = try? Data(contentsOf: url),
+                  let decoded = try? JSONDecoder().decode([Artist].self, from: data),
+                  !decoded.isEmpty else { return nil }
+            return decoded
+        }.value
+        guard let list else { return nil }
         artistsCache[key] = (0, list)
         return list
     }
