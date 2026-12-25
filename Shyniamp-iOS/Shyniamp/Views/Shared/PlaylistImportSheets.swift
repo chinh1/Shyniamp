@@ -15,16 +15,6 @@ struct PlaylistUrlImportSheet: View {
     @State private var isSuccess = false
     @State private var pollTask: Task<Void, Never>?
     @State private var lastResult: ShyniApi.ImportJobResult? = nil
-    @State private var searchRow: ShyniApi.ImportReportRow? = nil
-    @State private var addedRowIds: Set<String> = []
-    @State private var batchRunning = false
-    @State private var batchDone = 0
-    @State private var batchTotal = 0
-    @State private var batchAdded = 0
-    @State private var batchDuplicate = 0
-    @State private var batchMissed = 0
-    @State private var batchSummary: String? = nil
-    @State private var batchTask: Task<Void, Never>?
 
     private var isSpotifyURL: Bool {
         guard let comps = URLComponents(string: urlText.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -108,108 +98,38 @@ struct PlaylistUrlImportSheet: View {
                 }
 
                 if let res = lastResult, !res.excludedRows.isEmpty {
-                    let remainingRows = res.excludedRows.filter { !addedRowIds.contains($0.id) }
                     Section {
-                        if let pid = res.playlistId, !remainingRows.isEmpty || batchRunning || batchSummary != nil {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if batchRunning {
-                                    ProgressView(value: Double(batchDone), total: Double(max(1, batchTotal)))
-                                        .tint(ShyniTheme.accent)
-                                    HStack {
-                                        Text("자동 매칭 중… (\(batchDone)/\(batchTotal)) · 추가 \(batchAdded)곡")
-                                            .font(.system(size: 13.5, weight: .semibold))
-                                            .foregroundStyle(ShyniTheme.text)
-                                        Spacer()
-                                        Button("중단") {
-                                            batchTask?.cancel()
-                                        }
-                                        .font(.system(size: 13.5, weight: .bold))
-                                        .foregroundStyle(ShyniTheme.error)
-                                        .buttonStyle(.borderless)
-                                    }
-                                } else {
-                                    if !remainingRows.isEmpty {
-                                        Button {
-                                            startBatchAutoAdd(playlistId: pid, rows: remainingRows)
-                                        } label: {
-                                            HStack {
-                                                Spacer()
-                                                Image(systemName: "wand.and.stars")
-                                                    .font(.system(size: 14.5, weight: .bold))
-                                                Text("누락 곡 자동 매칭 · 일괄 추가 (\(remainingRows.count)곡)")
-                                                    .font(.system(size: 14.5, weight: .bold))
-                                                Spacer()
-                                            }
-                                            .padding(.vertical, 9)
-                                            .foregroundStyle(ShyniTheme.onAccent)
-                                            .background(ShyniTheme.accent, in: RoundedRectangle(cornerRadius: 11))
-                                        }
-                                        .buttonStyle(.borderless)
-                                    }
-                                    if let sum = batchSummary {
-                                        Text(sum)
-                                            .font(.system(size: 13, weight: .medium))
-                                            .foregroundStyle(ShyniTheme.text2)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-
                         ForEach(res.excludedRows) { row in
-                            let isAdded = addedRowIds.contains(row.id)
-                            HStack(alignment: .top, spacing: 10) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text("\(row.position)번")
-                                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                            .foregroundStyle(ShyniTheme.text2)
-                                        Text(row.statusLabel)
-                                            .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(
-                                                (row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent).opacity(0.14),
-                                                in: Capsule()
-                                            )
-                                    }
-                                    Text(row.title)
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(ShyniTheme.text)
-                                        .lineLimit(2)
-                                    if !row.artistName.isEmpty {
-                                        Text(row.artistName)
-                                            .font(.system(size: 13.5))
-                                            .foregroundStyle(ShyniTheme.text2)
-                                            .lineLimit(1)
-                                    }
-                                    if let reason = row.reasonMessage, !reason.isEmpty {
-                                        Text(reason)
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(ShyniTheme.text2.opacity(0.88))
-                                            .lineLimit(2)
-                                    }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text("\(row.position)번")
+                                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(ShyniTheme.text2)
+                                    Text(row.statusLabel)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(
+                                            (row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent).opacity(0.14),
+                                            in: Capsule()
+                                        )
                                 }
-                                Spacer(minLength: 6)
-                                if isAdded {
-                                    Label("추가됨", systemImage: "checkmark.circle.fill")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(ShyniTheme.accent)
-                                        .padding(.top, 4)
-                                } else {
-                                    Button {
-                                        searchRow = row
-                                    } label: {
-                                        Text("검색해서 추가")
-                                            .font(.system(size: 12.5, weight: .bold))
-                                            .foregroundStyle(ShyniTheme.text)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 6)
-                                            .background(ShyniTheme.card, in: Capsule())
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .padding(.top, 2)
+                                Text(row.title)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(ShyniTheme.text)
+                                    .lineLimit(2)
+                                if !row.artistName.isEmpty {
+                                    Text(row.artistName)
+                                        .font(.system(size: 13.5))
+                                        .foregroundStyle(ShyniTheme.text2)
+                                        .lineLimit(1)
+                                }
+                                if let reason = row.reasonMessage, !reason.isEmpty {
+                                    Text(reason)
+                                        .font(.system(size: 12.5))
+                                        .foregroundStyle(ShyniTheme.text2.opacity(0.88))
+                                        .lineLimit(2)
                                 }
                             }
                             .padding(.vertical, 2)
@@ -217,7 +137,7 @@ struct PlaylistUrlImportSheet: View {
                     } header: {
                         Text("제외된 곡 (\(res.excludedRows.count)곡)")
                     } footer: {
-                        Text("자동 매칭은 제목과 가수가 모두 일치하는 스튜디오 버전을 우선 선택해 라이브·MR·다른 곡을 걸러냅니다.")
+                        Text("주소로 가져온 재생목록은 서버 정책상 수동 곡 추가가 제한되어 제외 사유만 확인할 수 있습니다.")
                             .font(.system(size: 13))
                     }
                 }
@@ -241,7 +161,7 @@ struct PlaylistUrlImportSheet: View {
                     }
                     .listRowBackground(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isImporting ? ShyniTheme.card : ShyniTheme.accent)
                     .foregroundStyle(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isImporting ? ShyniTheme.text2 : ShyniTheme.onAccent)
-                    .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isImporting || batchRunning)
+                    .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isImporting)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -253,20 +173,8 @@ struct PlaylistUrlImportSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .sheet(item: $searchRow) { row in
-                QuickTrackSearchAddSheet(
-                    initialQuery: [row.title, row.artistName].filter { !$0.isEmpty }.joined(separator: " "),
-                    targetPlaylistId: lastResult?.playlistId,
-                    targetPlaylistName: lastResult?.playlistName,
-                    onAdded: {
-                        addedRowIds.insert(row.id)
-                        PrefsStore.shared.bumpDataRevision()
-                    }
-                )
-            }
             .onDisappear {
                 pollTask?.cancel()
-                batchTask?.cancel()
             }
             .task {
                 // Recover any active background import job on open
@@ -277,208 +185,13 @@ struct PlaylistUrlImportSheet: View {
         }
     }
 
-    private func startBatchAutoAdd(playlistId: Int, rows: [ShyniApi.ImportReportRow]) {
-        batchTask?.cancel()
-        batchRunning = true
-        batchDone = 0
-        batchTotal = rows.count
-        batchAdded = 0
-        batchDuplicate = 0
-        batchMissed = 0
-        batchSummary = nil
-
-        batchTask = Task {
-            let expand = PrefsStore.shared.searchExpand()
-            for row in rows {
-                if Task.isCancelled { break }
-                let primaryQuery = [row.title, row.artistName].filter { !$0.isEmpty }.joined(separator: " ")
-                var bestHit: SearchHit? = nil
-
-                if let hits = try? await ShyniApi.shared.searchGlobal(
-                    query: primaryQuery,
-                    kindsMask: PrefsStore.searchTrack,
-                    expand: expand,
-                    sort: PrefsStore.searchSortRelevance
-                ) {
-                    bestHit = Self.bestAutoMatch(for: row, hits: hits.filter { $0.kind == PrefsStore.searchTrack })
-                }
-
-                // Fallback: search by clean stripped title if combined query missed
-                if bestHit == nil && !row.artistName.isEmpty && !Task.isCancelled {
-                    let cleanTitle = Self.normalizeCore(row.title)
-                    if !cleanTitle.isEmpty,
-                       let hits = try? await ShyniApi.shared.searchGlobal(
-                           query: cleanTitle,
-                           kindsMask: PrefsStore.searchTrack,
-                           expand: expand,
-                           sort: PrefsStore.searchSortRelevance
-                       ) {
-                        bestHit = Self.bestAutoMatch(for: row, hits: hits.filter { $0.kind == PrefsStore.searchTrack })
-                    }
-                }
-
-                if Task.isCancelled { break }
-
-                var didAdd = false
-                var wasDup = false
-                if let hit = bestHit {
-                    let track = Track(
-                        lib: hit.lib,
-                        itemId: hit.itemId,
-                        title: hit.title,
-                        artist: hit.subtitle,
-                        album: hit.albumTitle,
-                        durationMs: 0,
-                        artworkUrl: hit.thumbUrl,
-                        originKey: hit.originKey
-                    )
-                    if let res = try? await ShyniApi.shared.addTrackToPlaylist(playlistId: playlistId, track: track) {
-                        if res == .alreadyPresent {
-                            wasDup = true
-                        } else {
-                            didAdd = true
-                        }
-                    } else {
-                        CrashLog.record("BatchAutoAdd failed", detail: "pid=\(playlistId) row=\(row.title) hit=\(hit.originKey):\(hit.lib):\(hit.itemId)")
-                    }
-                }
-
-                await MainActor.run {
-                    self.batchDone += 1
-                    if didAdd {
-                        self.batchAdded += 1
-                        self.addedRowIds.insert(row.id)
-                    } else if wasDup {
-                        self.batchDuplicate += 1
-                        self.addedRowIds.insert(row.id)
-                    } else {
-                        self.batchMissed += 1
-                    }
-                }
-
-                try? await Task.sleep(nanoseconds: 70_000_000)
-            }
-
-            let cancelled = Task.isCancelled
-            await MainActor.run {
-                self.batchRunning = false
-                if self.batchAdded > 0 {
-                    PrefsStore.shared.bumpDataRevision()
-                }
-                var parts: [String] = []
-                parts.append(cancelled ? "중단됨" : "자동 추가 완료")
-                parts.append("추가 \(self.batchAdded)곡")
-                if self.batchDuplicate > 0 { parts.append("이미 있음 \(self.batchDuplicate)곡") }
-                if self.batchMissed > 0 { parts.append("미매칭 \(self.batchMissed)곡") }
-                self.batchSummary = parts.joined(separator: " · ")
-                if !cancelled && self.batchAdded > 0 {
-                    Haptics.success()
-                }
-            }
-        }
-    }
-
-    private static func bestAutoMatch(for row: ShyniApi.ImportReportRow, hits: [SearchHit]) -> SearchHit? {
-        var best: SearchHit?
-        var bestScore = 0
-        for hit in hits {
-            let s = matchScore(row: row, hit: hit)
-            if s > bestScore {
-                bestScore = s
-                best = hit
-            }
-        }
-        return bestScore >= 110 ? best : nil
-    }
-
-    private static func matchScore(row: ShyniApi.ImportReportRow, hit: SearchHit) -> Int {
-        let rowTitle = normalizeCore(row.title)
-        let hitTitle = normalizeCore(hit.title)
-        guard !rowTitle.isEmpty, !hitTitle.isEmpty else { return 0 }
-
-        var score = 0
-        if hitTitle == rowTitle {
-            score += 100
-        } else if hitTitle.hasPrefix(rowTitle) || rowTitle.hasPrefix(hitTitle) {
-            let ratio = Double(min(hitTitle.count, rowTitle.count)) / Double(max(hitTitle.count, rowTitle.count))
-            if ratio >= 0.58 { score += 72 } else { return 0 }
-        } else {
-            return 0
-        }
-
-        let rowArtistRaw = row.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !rowArtistRaw.isEmpty {
-            let rowArtist = normalizeCore(rowArtistRaw)
-            let hitArtist = normalizeCore(hit.subtitle)
-            if !rowArtist.isEmpty && !hitArtist.isEmpty {
-                if hitArtist == rowArtist || hitArtist.contains(rowArtist) || rowArtist.contains(hitArtist) {
-                    score += 60
-                } else {
-                    let tokens = rowArtistRaw
-                        .lowercased()
-                        .components(separatedBy: CharacterSet(charactersIn: "&,/•;"))
-                        .map { normalizeCore($0) }
-                        .filter { $0.count >= 2 }
-                    if tokens.contains(where: { hitArtist.contains($0) }) {
-                        score += 40
-                    } else {
-                        return 0
-                    }
-                }
-            } else {
-                return 0
-            }
-        } else {
-            // Without an artist name, require exact title match only
-            guard hitTitle == rowTitle else { return 0 }
-            score += 20
-        }
-
-        // Penalize unintended Live / Instrumental / Karaoke / Remix variants
-        let rowLow = row.title.lowercased()
-        let hitLow = (hit.title + " " + hit.albumTitle).lowercased()
-        for kw in ["live", "instrumental", "karaoke", "remix", "acoustic", "demo", "mr"] {
-            let pattern = "\\b\(kw)\\b"
-            if hitLow.range(of: pattern, options: .regularExpression) != nil &&
-               rowLow.range(of: pattern, options: .regularExpression) == nil {
-                score -= 18
-            }
-        }
-        if hit.title.lowercased().trimmingCharacters(in: .whitespaces) == row.title.lowercased().trimmingCharacters(in: .whitespaces) {
-            score += 15
-        }
-        return score
-    }
-
-    private static func normalizeCore(_ raw: String) -> String {
-        var s = raw.lowercased()
-        // Strip parenthetical/bracketed tags like (Remastered), [Live], (Feat. ...)
-        s = s.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: " ", options: .regularExpression)
-        // Strip trailing " - Remastered / Single / Version ..."
-        s = s.replacingOccurrences(of: #"\s+-\s+(remaster|single|live|mono|stereo|edit|version|radio|bonus|deluxe|acoustic).*$"#, with: "", options: .regularExpression)
-        // Keep letters (including Hangul/CJK) and digits only
-        let filtered = s.unicodeScalars.map { scalar -> Character in
-            if CharacterSet.alphanumerics.contains(scalar) {
-                return Character(scalar)
-            }
-            return " "
-        }
-        return String(filtered)
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-    }
-
     private func startImport() async {
         let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        batchTask?.cancel()
-        batchRunning = false
-        batchSummary = nil
         isImporting = true
         isError = false
         isSuccess = false
         lastResult = nil
-        addedRowIds.removeAll()
         statusMessage = "전체 곡과 저장 대상을 확인 중입니다…"
 
         do {
@@ -540,224 +253,6 @@ struct PlaylistUrlImportSheet: View {
                     self.lastResult = job
                     self.statusMessage = job.errorMessage ?? "가져오기를 완료하지 못했습니다."
                 }
-            }
-        }
-    }
-}
-
-/// Quick in-place search sheet launched from excluded import report rows to manually add missing songs.
-private struct QuickTrackSearchAddSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var query: String
-    let targetPlaylistId: Int?
-    let targetPlaylistName: String?
-    let onAdded: () -> Void
-
-    @State private var results: [SearchHit] = []
-    @State private var searching = false
-    @State private var addedIds: Set<String> = []
-    @State private var addingIds: Set<String> = []
-    @State private var inlineNotice: String? = nil
-    @State private var inlineNoticeIsError = false
-    @State private var pickerTracks: [Track]? = nil
-    @State private var errorMsg: String? = nil
-
-    init(initialQuery: String, targetPlaylistId: Int?, targetPlaylistName: String?, onAdded: @escaping () -> Void) {
-        _query = State(initialValue: initialQuery)
-        self.targetPlaylistId = targetPlaylistId
-        self.targetPlaylistName = targetPlaylistName
-        self.onAdded = onAdded
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(ShyniTheme.text2)
-                    TextField("곡 제목 또는 가수 검색", text: $query)
-                        .submitLabel(.search)
-                        .onSubmit { Task { await runSearch() } }
-                    if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(ShyniTheme.text2)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button("검색") {
-                        Task { await runSearch() }
-                    }
-                    .font(.system(size: 14.5, weight: .bold))
-                    .foregroundStyle(ShyniTheme.accent)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-
-                if let notice = inlineNotice {
-                    HStack(spacing: 8) {
-                        Image(systemName: inlineNoticeIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.accent)
-                            .font(.system(size: 14))
-                        Text(notice)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.text)
-                            .lineLimit(3)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background((inlineNoticeIsError ? ShyniTheme.error : ShyniTheme.accent).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-                    .transition(.opacity)
-                }
-
-                if searching {
-                    ProgressView("검색 중…")
-                        .tint(ShyniTheme.accent)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let err = errorMsg {
-                    Text(err)
-                        .font(.system(size: 15))
-                        .foregroundStyle(ShyniTheme.error)
-                        .padding(24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                } else if results.isEmpty {
-                    Text("검색 결과가 없습니다.")
-                        .font(.system(size: 15))
-                        .foregroundStyle(ShyniTheme.text2)
-                        .padding(24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                } else {
-                    List(results) { hit in
-                        let isAdded = addedIds.contains(hit.id)
-                        let isAdding = addingIds.contains(hit.id)
-                        HStack(spacing: 12) {
-                            ShyniArtworkView(urlString: hit.thumbUrl, title: hit.title, cornerRadius: 8)
-                                .frame(width: 46, height: 46)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(hit.title)
-                                    .font(.system(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(ShyniTheme.text)
-                                    .lineLimit(1)
-                                let sub = [hit.subtitle, hit.albumTitle].filter { !$0.isEmpty }.joined(separator: " · ")
-                                Text(sub)
-                                    .font(.system(size: 13.5))
-                                    .foregroundStyle(ShyniTheme.text2)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Button {
-                                Task { await addHit(hit) }
-                            } label: {
-                                if isAdded {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 22))
-                                        .foregroundStyle(ShyniTheme.accent)
-                                        .frame(minWidth: 50, minHeight: 32)
-                                } else if isAdding {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                        .tint(ShyniTheme.onAccent)
-                                        .frame(minWidth: 50, minHeight: 30)
-                                        .background(ShyniTheme.accent, in: Capsule())
-                                } else {
-                                    Text("추가")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(ShyniTheme.onAccent)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(ShyniTheme.accent, in: Capsule())
-                                }
-                            }
-                            .disabled(isAdded || isAdding)
-                            .buttonStyle(.borderless)
-                        }
-                        .listRowBackground(ShyniTheme.bg)
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .background(ShyniTheme.bg)
-            .navigationTitle(targetPlaylistName.map { "'\($0)'에 추가" } ?? "검색해서 추가")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { dismiss() }
-                }
-            }
-            .sheet(isPresented: Binding(get: { pickerTracks != nil }, set: { if !$0 { pickerTracks = nil } })) {
-                if let tracks = pickerTracks {
-                    PlaylistPickerSheet(tracks: tracks)
-                }
-            }
-            .task {
-                await runSearch()
-            }
-        }
-    }
-
-    private func runSearch() async {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
-        searching = true
-        errorMsg = nil
-        do {
-            let hits = try await ShyniApi.shared.searchGlobal(
-                query: q,
-                kindsMask: PrefsStore.searchTrack,
-                expand: PrefsStore.shared.searchExpand(),
-                sort: PrefsStore.searchSortRelevance
-            )
-            results = hits.filter { $0.kind == PrefsStore.searchTrack }
-        } catch {
-            errorMsg = AppErrors.friendly(error)
-        }
-        searching = false
-    }
-
-    private func addHit(_ hit: SearchHit) async {
-        let track = Track(
-            lib: hit.lib,
-            itemId: hit.itemId,
-            title: hit.title,
-            artist: hit.subtitle,
-            album: hit.albumTitle,
-            durationMs: 0,
-            artworkUrl: hit.thumbUrl,
-            originKey: hit.originKey
-        )
-        guard let pid = targetPlaylistId else {
-            pickerTracks = [track]
-            return
-        }
-        addingIds.insert(hit.id)
-        defer { addingIds.remove(hit.id) }
-        do {
-            let res = try await ShyniApi.shared.addTrackToPlaylist(playlistId: pid, track: track)
-            addedIds.insert(hit.id)
-            onAdded()
-            Haptics.success()
-            withAnimation {
-                inlineNoticeIsError = false
-                inlineNotice = res == .alreadyPresent
-                    ? "'\(hit.title)'은(는) 이미 재생목록에 있습니다."
-                    : "'\(hit.title)' 곡을 추가했습니다!"
-            }
-        } catch {
-            let msg = AppErrors.friendly(error)
-            CrashLog.record("QuickAdd failed", detail: "pid=\(pid) origin=\(hit.originKey) lib=\(hit.lib) id=\(hit.itemId)\n\(msg)")
-            withAnimation {
-                inlineNoticeIsError = true
-                inlineNotice = "추가 실패: \(msg)"
             }
         }
     }
