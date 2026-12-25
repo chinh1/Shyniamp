@@ -22,6 +22,7 @@ actor ShyniApi {
     private var formatCache: [String: (ts: TimeInterval, value: FormatParts?)] = [:]
     private var artistInfoCache: [String: (ts: TimeInterval, value: ArtistInfo)] = [:]
     private var albumDetailCache: [String: (ts: TimeInterval, value: AlbumDetail)] = [:]
+    private var albumTracksCache: [String: (ts: TimeInterval, value: [Track])] = [:]
     private var librariesCache: (owner: String, ts: TimeInterval, value: [Library])?
 
     private static let arrayKeys = ["items", "results", "tracks", "albums", "artists"]
@@ -155,6 +156,7 @@ actor ShyniApi {
         formatCache.removeAll()
         artistInfoCache.removeAll()
         albumDetailCache.removeAll()
+        albumTracksCache.removeAll()
         librariesCache = nil
     }
 
@@ -611,11 +613,19 @@ actor ShyniApi {
     }
 
     func fetchAlbumTracks(ref: LibRef, albumId: Int) async throws -> [Track] {
+        let key = "\(ref.cacheKey):\(albumId)"
+        if let c = albumTracksCache[key], Date().timeIntervalSince1970 - c.ts < Self.detailTTL {
+            return c.value
+        }
         let data = try await callFor(ref: ref, path: "/libraries/\(ref.lib)/albums/\(albumId)/tracks")
         let originBase = ref.isRemote ? ref.baseUrl : nil
-        return Self.extractList(from: data).compactMap { dict in
+        let list = Self.extractList(from: data).compactMap { dict in
             Self.parseTrack(dict, defaultLib: ref.lib, defaultOrigin: ref.originKey, originBase: originBase, defaultAlbumId: albumId)
         }
+        if !list.isEmpty {
+            albumTracksCache[key] = (Date().timeIntervalSince1970, list)
+        }
+        return list
     }
 
     func fetchArtists(ref: LibRef) async throws -> [Artist] {

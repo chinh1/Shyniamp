@@ -1,5 +1,12 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Larger Album Typography & Instant Re-open Cache)
+- **앨범 상세 · 트랙 리스트 글씨 크기 시원하게 업그레이드!**
+  - 앨범 제목 `25pt → 29pt`, 가수 `19.5pt → 22pt`, 메타(`장르 · 연도 · 곡 수 · 무손실`) `13pt → 14.5pt`, 설명·`더 보기` `14/13.5pt → 15.5/15pt`
+  - 액션 바 버튼 `50pt → 54pt` (`▶ 재생` `16.5pt → 18pt`)
+  - 앨범 트랙 행 번호 `15pt → 16.5pt`, 곡 제목 `16.5pt → 18pt`, 재생 시간 `13.5pt → 15pt`, `···` 아이콘 `16.5pt → 18pt`
+- **앨범 트랙 리스트 10분 메모리 캐시(`albumTracksCache`) 추가** — 한 번 열어본 앨범을 다시 열면 서버 대기 없이 **0초 즉시 오픈!**
+
 ## v1.0.7m-ios (Home Tab Pop-to-Root & Recent Albums Stability Fix)
 - **앨범·하위 화면에서 하단 `홈` 탭(및 현재 탭) 누르면 바로 첫 화면으로 복귀!**
   - 기존에는 이미 `홈` 탭 상태라 눌러도 반응 없던 문제 해결 → `UINavigationController.popToRootViewController`로 부드러운 네이티브 슬라이드 복귀 (스크롤·상태 그대로 유지!)

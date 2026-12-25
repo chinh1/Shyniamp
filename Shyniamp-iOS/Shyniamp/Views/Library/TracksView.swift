@@ -345,9 +345,9 @@ struct TracksView: View {
             .padding(.top, 2)
 
             // Centered title / artist / metadata
-            VStack(spacing: 5) {
+            VStack(spacing: 6) {
                 Text(title)
-                    .font(.system(size: 25, weight: .bold))
+                    .font(.system(size: 29, weight: .bold))
                     .foregroundStyle(ShyniTheme.text)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -359,20 +359,20 @@ struct TracksView: View {
                         if let aid = albumDetail?.artistId {
                             let artistModel = Artist(lib: alb.lib, id: aid, title: artistName, originKey: alb.originKey)
                             NavigationLink(destination: ArtistAlbumsView(artist: artistModel, libraryRef: LibRef.from(lib: alb.lib, originKey: alb.originKey))) {
-                                HStack(spacing: 3) {
+                                HStack(spacing: 4) {
                                     Text(artistName)
-                                        .font(.system(size: 19.5, weight: .medium))
+                                        .font(.system(size: 22, weight: .medium))
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.system(size: 14.5, weight: .semibold))
                                         .opacity(0.6)
                                 }
-                                .foregroundStyle(ShyniTheme.text.opacity(0.84))
+                                .foregroundStyle(ShyniTheme.text.opacity(0.86))
                             }
                             .buttonStyle(.plain)
                         } else {
                             Text(artistName)
-                                .font(.system(size: 19.5, weight: .medium))
-                                .foregroundStyle(ShyniTheme.text.opacity(0.84))
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundStyle(ShyniTheme.text.opacity(0.86))
                                 .lineLimit(1)
                         }
                     }
@@ -390,17 +390,17 @@ struct TracksView: View {
                     if !metaParts.isEmpty || losslessLabel != nil {
                         HStack(spacing: 5) {
                             Text(metaParts.joined(separator: " · "))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(ShyniTheme.text2)
                                 .lineLimit(1)
 
                             if let lossless = losslessLabel {
-                                HStack(spacing: 2.5) {
+                                HStack(spacing: 3) {
                                     if !metaParts.isEmpty { Text("·") }
                                     Image(systemName: "waveform")
-                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .font(.system(size: 12, weight: .semibold))
                                     Text(lossless)
-                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .font(.system(size: 14, weight: .semibold))
                                 }
                                 .foregroundStyle(ShyniTheme.text2)
                                 .lineLimit(1)
@@ -410,7 +410,7 @@ struct TracksView: View {
                     }
                 } else if !(loading && displayedTracks.isEmpty) {
                     Text("\(displayedTracks.count)곡" + (totalDurationMs > 0 ? " · \(formatDurationMs(totalDurationMs))" : ""))
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 15.5, weight: .medium))
                         .foregroundStyle(ShyniTheme.text2)
                 }
             }
@@ -430,13 +430,13 @@ struct TracksView: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 15.5, weight: .bold))
-                        Text("재생")
                             .font(.system(size: 16.5, weight: .bold))
+                        Text("재생")
+                            .font(.system(size: 18, weight: .bold))
                     }
                     .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
-                    .frame(minWidth: 150, minHeight: 50)
-                    .padding(.horizontal, 20)
+                    .frame(minWidth: 162, minHeight: 54)
+                    .padding(.horizontal, 22)
                     .background(ShyniTheme.text, in: Capsule())
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.14), radius: 10, y: 4)
                 }
@@ -473,15 +473,15 @@ struct TracksView: View {
                         if let summary = detail.summary, !summary.isEmpty {
                             HStack(alignment: .bottom, spacing: 4) {
                                 Text(summary)
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(ShyniTheme.text.opacity(0.76))
-                                    .lineSpacing(2.5)
+                                    .font(.system(size: 15.5))
+                                    .foregroundStyle(ShyniTheme.text.opacity(0.78))
+                                    .lineSpacing(3)
                                     .lineLimit(detailExpanded ? nil : 2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         if detailExpanded {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 5) {
                                 if let rel = detail.releasedAt, !rel.isEmpty { factRow("발매일", rel) }
                                 if !detail.genres.isEmpty { factRow("장르", detail.genres.joined(separator: ", ")) }
                                 if let studio = detail.studio, !studio.isEmpty { factRow("스튜디오", studio) }
@@ -492,7 +492,7 @@ struct TracksView: View {
                         Button(detailExpanded ? "접기" : "더 보기") {
                             withAnimation(.easeInOut(duration: 0.24)) { detailExpanded.toggle() }
                         }
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(ShyniTheme.text)
                         .buttonStyle(.plain)
                     }
@@ -507,9 +507,9 @@ struct TracksView: View {
     private func circularGlassAction(icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 19.5, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
-                .frame(width: 50, height: 50)
+                .frame(width: 54, height: 54)
                 .background {
                     ZStack {
                         Circle().fill(.ultraThinMaterial)
@@ -575,11 +575,11 @@ struct TracksView: View {
     private func factRow(_ label: String, _ value: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Text(label)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(ShyniTheme.text)
-                .frame(width: 56, alignment: .leading)
+                .frame(width: 64, alignment: .leading)
             Text(value)
-                .font(.system(size: 13.5))
+                .font(.system(size: 15))
                 .foregroundStyle(ShyniTheme.text2)
         }
     }

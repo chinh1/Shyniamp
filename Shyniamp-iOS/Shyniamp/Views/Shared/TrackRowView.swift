@@ -32,12 +32,12 @@ struct TrackRowView: View {
                         .frame(width: 50, height: 50)
                 } else if isCurrent && isAlbumRow {
                     MiniEqBarsView(isPlaying: isPlaying)
-                        .frame(width: 28, height: 16)
+                        .frame(width: 32, height: 18)
                 } else {
                     Text(trackNumber.map(String.init) ?? "•")
-                        .font(.system(size: isAlbumRow ? 15 : 15.5, weight: isAlbumRow ? .regular : .medium, design: .rounded))
+                        .font(.system(size: isAlbumRow ? 16.5 : 15.5, weight: isAlbumRow ? .medium : .medium, design: .rounded))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text2)
-                        .frame(width: isAlbumRow ? 28 : 32)
+                        .frame(width: isAlbumRow ? 32 : 32)
                 }
                 if isCurrent && showArtwork {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -56,10 +56,10 @@ struct TrackRowView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 2.5) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(track.title)
-                        .font(.system(size: isAlbumRow ? 16.5 : 16, weight: isCurrent ? .bold : (isAlbumRow ? .regular : .medium)))
+                        .font(.system(size: isAlbumRow ? 18 : 16, weight: isCurrent ? .bold : (isAlbumRow ? .medium : .medium)))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text)
                         .lineLimit(1)
 
@@ -73,7 +73,7 @@ struct TrackRowView: View {
                     }
                     if isDownloaded && isAlbumRow {
                         Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 12))
+                            .font(.system(size: 13))
                             .foregroundStyle(ShyniTheme.text2.opacity(0.75))
                     }
                 }
@@ -82,7 +82,7 @@ struct TrackRowView: View {
                     let sub = subtitleOverride ?? [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !sub.isEmpty {
                         Text(sub)
-                            .font(.system(size: 13.5))
+                            .font(.system(size: isAlbumRow ? 14.5 : 13.5))
                             .foregroundStyle(ShyniTheme.text2)
                             .lineLimit(1)
                     }
@@ -97,7 +97,7 @@ struct TrackRowView: View {
                     .foregroundStyle(isSelected ? ShyniTheme.accent : ShyniTheme.text2)
             } else {
                 Text(formatDurationMs(track.durationMs))
-                    .font(.system(size: 13.5, design: .monospaced))
+                    .font(.system(size: isAlbumRow ? 15 : 13.5, design: .monospaced))
                     .foregroundStyle(ShyniTheme.text2)
 
                 Menu {
@@ -146,13 +146,13 @@ struct TrackRowView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 16.5, weight: .semibold))
+                        .font(.system(size: isAlbumRow ? 18 : 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text2)
-                        .frame(width: 30, height: 34)
+                        .frame(width: 32, height: 36)
                 }
             }
         }
-        .padding(.vertical, isAlbumRow ? 10 : 6)
+        .padding(.vertical, isAlbumRow ? 11.5 : 6)
         .padding(.horizontal, 16)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
