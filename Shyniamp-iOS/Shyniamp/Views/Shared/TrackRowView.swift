@@ -9,6 +9,9 @@ struct TrackRowView: View {
     var isSelected: Bool = false
     var selectionMode: Bool = false
     var isRadio: Bool = false
+    var subtitleOverride: String? = nil
+    var hideSubtitle: Bool = false
+    var isAlbumRow: Bool = false
     var onTap: () -> Void
     var onAddToPlaylist: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
@@ -21,17 +24,20 @@ struct TrackRowView: View {
             originKey: track.originKey, lib: track.lib, itemId: track.itemId
         ) != nil
 
-        HStack(spacing: 12) {
+        HStack(spacing: isAlbumRow ? 10 : 12) {
             // Artwork or track number + animated MiniEqBars when active
             ZStack {
                 if showArtwork {
                     ShyniArtworkView(urlString: track.artworkUrl, title: track.title, cornerRadius: 8)
                         .frame(width: 50, height: 50)
+                } else if isCurrent && isAlbumRow {
+                    MiniEqBarsView(isPlaying: isPlaying)
+                        .frame(width: 28, height: 16)
                 } else {
                     Text(trackNumber.map(String.init) ?? "•")
-                        .font(.system(size: 15.5, weight: .medium, design: .rounded))
+                        .font(.system(size: isAlbumRow ? 15 : 15.5, weight: isAlbumRow ? .regular : .medium, design: .rounded))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text2)
-                        .frame(width: 32)
+                        .frame(width: isAlbumRow ? 28 : 32)
                 }
                 if isCurrent && showArtwork {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -53,7 +59,7 @@ struct TrackRowView: View {
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text(track.title)
-                        .font(.system(size: 16, weight: isCurrent ? .bold : .medium))
+                        .font(.system(size: isAlbumRow ? 16.5 : 16, weight: isCurrent ? .bold : (isAlbumRow ? .regular : .medium)))
                         .foregroundStyle(isCurrent ? ShyniTheme.accent : ShyniTheme.text)
                         .lineLimit(1)
 
@@ -65,13 +71,22 @@ struct TrackRowView: View {
                             .padding(.vertical, 1.5)
                             .background(ShyniTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
                     }
+                    if isDownloaded && isAlbumRow {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(ShyniTheme.text2.opacity(0.75))
+                    }
                 }
 
-                let sub = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
-                Text(sub)
-                    .font(.system(size: 14))
-                    .foregroundStyle(ShyniTheme.text2)
-                    .lineLimit(1)
+                if !hideSubtitle {
+                    let sub = subtitleOverride ?? [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !sub.isEmpty {
+                        Text(sub)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(ShyniTheme.text2)
+                            .lineLimit(1)
+                    }
+                }
             }
 
             Spacer(minLength: 6)
@@ -137,7 +152,7 @@ struct TrackRowView: View {
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, isAlbumRow ? 10 : 6)
         .padding(.horizontal, 16)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)

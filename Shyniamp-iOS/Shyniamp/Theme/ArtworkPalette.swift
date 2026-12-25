@@ -88,6 +88,57 @@ enum ArtworkPalette {
         }
     }
 
+    /// Computes a gentle overall average color across the artwork (great for monochrome/cream covers like Modern Times).
+    static func extractAverageColor(from image: UIImage?) -> UIColor {
+        guard let image, let cg = image.cgImage else { return defaultBase }
+        let sampleSize = 18
+        guard let ctx = CGContext(
+            data: nil,
+            width: sampleSize,
+            height: sampleSize,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleSize * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return defaultBase }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
+        guard let ptr = ctx.data else { return defaultBase }
+        let pixels = ptr.bindMemory(to: UInt8.self, capacity: sampleSize * sampleSize * 4)
+        var rSum: Double = 0, gSum: Double = 0, bSum: Double = 0, count: Double = 0
+        for i in stride(from: 0, to: sampleSize * sampleSize * 4, by: 4) {
+            if pixels[i + 3] < 128 { continue }
+            rSum += Double(pixels[i]) / 255.0
+            gSum += Double(pixels[i + 1]) / 255.0
+            bSum += Double(pixels[i + 2]) / 255.0
+            count += 1
+        }
+        guard count > 0 else { return defaultBase }
+        return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1)
+    }
+
+    /// Soft Apple Music-style album page wash blending dominant & average artwork tones.
+    static func albumPageColors(from image: UIImage?, dark: Bool) -> (Color, Color, Color) {
+        let dom = extractBase(from: image)
+        let avg = extractAverageColor(from: image)
+        let mixed = blend(avg, with: dom, fraction: 0.42)
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+        mixed.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+
+        if dark {
+            let toned = UIColor(hue: h, saturation: min(0.55, s * 0.90), brightness: max(0.28, min(0.62, v)), alpha: 1)
+            let top = capLuminance(blend(toned, with: .black, fraction: 0.25), maxLum: 0.24)
+            let mid = capLuminance(blend(toned, with: .black, fraction: 0.58), maxLum: 0.14)
+            let bot = capLuminance(blend(toned, with: .black, fraction: 0.85), maxLum: 0.06)
+            return (Color(uiColor: top), Color(uiColor: mid), Color(uiColor: bot))
+        } else {
+            let soft = UIColor(hue: h, saturation: min(0.32, s * 0.72), brightness: max(0.86, v), alpha: 1)
+            let top = floorLuminance(blend(soft, with: .white, fraction: 0.46), minLum: 0.86)
+            let mid = floorLuminance(blend(soft, with: .white, fraction: 0.68), minLum: 0.92)
+            let bot = floorLuminance(blend(soft, with: .white, fraction: 0.88), minLum: 0.97)
+            return (Color(uiColor: top), Color(uiColor: mid), Color(uiColor: bot))
+        }
+    }
+
     static func tileColor(for seed: String) -> Color {
         var hash: Int32 = 0
         for scalar in seed.unicodeScalars {

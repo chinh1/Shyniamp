@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HomeView: View {
     let onOpenSettings: () -> Void
@@ -104,6 +105,18 @@ struct HomeView: View {
             .padding(.bottom, 24)
         }
         .background(ShyniTheme.bg)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(.regularMaterial)
+                .overlay(ShyniTheme.bg.opacity(0.80))
+                .overlay(alignment: .bottom) {
+                    ShyniTheme.hairline.opacity(0.45).frame(height: 0.5)
+                }
+                .frame(height: (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets.top ?? 54)
+                .frame(maxWidth: .infinity)
+                .offset(y: -((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.keyWindow?.safeAreaInsets.top ?? 54))
+                .allowsHitTesting(false)
+        }
         .refreshable {
             await refresh(force: true)
         }

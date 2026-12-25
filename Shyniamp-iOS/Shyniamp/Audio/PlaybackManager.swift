@@ -374,6 +374,12 @@ final class PlaybackManager {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    func dismissMiniPlayer() {
+        stop()
+        PlaybackStateStore.clear()
+        showNowPlaying = false
+    }
+
     func next(manual: Bool = true) {
         guard !queue.isEmpty else { return }
         if !manual && repeatMode == .one {

@@ -216,8 +216,9 @@ private struct FloatingMiniPlayer: View {
     @State private var playback = PlaybackManager.shared
     @State private var artBase: UIColor = ArtworkPalette.defaultBase
     @State private var swipeOffsetX: CGFloat = 0
+    @State private var swipeOffsetY: CGFloat = 0
     @State private var didJustSwipe = false
-    @State private var miniDragAxis: Int = 0 // 0 none, 1 horizontal, 2 vertical
+    @State private var miniDragAxis: Int = 0 // 0 none, 1 horizontal, 2 up(open), 3 down(dismiss)
     @State private var carouselWidth: CGFloat = 240
     @State private var isTransitioning = false
     @Environment(\.colorScheme) private var colorScheme
@@ -288,7 +289,7 @@ private struct FloatingMiniPlayer: View {
             .frame(height: 2.5)
             .padding(.horizontal, 14)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 GeometryReader { geo in
                     let slotW = max(1, geo.size.width)
                     let prevItem = playback.previousItemForCarousel
@@ -326,13 +327,13 @@ private struct FloatingMiniPlayer: View {
                     ZStack {
                         if playback.isBuffering {
                             SpinnerRingView(color: ShyniTheme.accent, lineWidth: 2.5)
-                                .frame(width: 28, height: 28)
+                                .frame(width: 26, height: 26)
                         }
                         Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 19, weight: .semibold))
+                            .font(.system(size: 18.5, weight: .semibold))
                             .foregroundStyle(ShyniTheme.text)
                     }
-                    .frame(width: 40, height: 40)
+                    .frame(width: 34, height: 40)
                 }
                 .buttonStyle(.plain)
 
@@ -341,14 +342,29 @@ private struct FloatingMiniPlayer: View {
                     playback.next(manual: true)
                 } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 17.5, weight: .semibold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text.opacity(playback.hasNext ? 1 : 0.32))
-                        .frame(width: 36, height: 40)
+                        .frame(width: 32, height: 40)
                 }
                 .disabled(!playback.hasNext)
                 .buttonStyle(.plain)
+
+                // Dismiss mini-player (stop & clear)
+                Button {
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        playback.dismissMiniPlayer()
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(ShyniTheme.text2.opacity(0.78))
+                        .frame(width: 26, height: 40)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("플레이어 닫기")
             }
-            .padding(.horizontal, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, 6)
             .padding(.vertical, 8)
             .clipped()
         }
@@ -365,9 +381,11 @@ private struct FloatingMiniPlayer: View {
                 .strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.45), lineWidth: 0.75)
         )
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 16, y: 6)
+        .offset(y: swipeOffsetY)
+        .opacity(max(0.22, 1.0 - Double(max(0, swipeOffsetY)) / 105.0))
         .contentShape(Rectangle())
         .onTapGesture {
-            guard !didJustSwipe && abs(swipeOffsetX) < 6 && !isTransitioning else { return }
+            guard !didJustSwipe && abs(swipeOffsetX) < 6 && abs(swipeOffsetY) < 6 && !isTransitioning else { return }
             playback.showNowPlaying = true
         }
         .simultaneousGesture(
@@ -381,6 +399,8 @@ private struct FloatingMiniPlayer: View {
                             miniDragAxis = 1
                         } else if dy < -10 && abs(dy) > abs(dx) * 1.2 {
                             miniDragAxis = 2
+                        } else if dy > 10 && abs(dy) > abs(dx) * 1.2 {
+                            miniDragAxis = 3
                         } else {
                             return
                         }
@@ -392,17 +412,38 @@ private struct FloatingMiniPlayer: View {
                         } else {
                             swipeOffsetX = playback.previousItemForCarousel != nil ? min(slotW, dx) : dx * 0.22
                         }
+                    } else if miniDragAxis == 3 {
+                        swipeOffsetY = max(0, min(110, dy))
                     }
                 }
                 .onEnded { value in
                     let dx = value.translation.width
                     let dy = value.translation.height
                     let predictedDx = value.predictedEndTranslation.width
+                    let predictedDy = value.predictedEndTranslation.height
                     let axis = miniDragAxis
                     miniDragAxis = 0
 
                     if axis == 2 || (axis == 0 && dy < -35 && abs(dy) > abs(dx) * 1.2) {
                         playback.showNowPlaying = true
+                    } else if axis == 3 {
+                        didJustSwipe = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            didJustSwipe = false
+                        }
+                        if dy > 42 || predictedDy > 72 {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                swipeOffsetY = 120
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                playback.dismissMiniPlayer()
+                                swipeOffsetY = 0
+                            }
+                        } else {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                swipeOffsetY = 0
+                            }
+                        }
                     } else if axis == 1 {
                         didJustSwipe = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
@@ -418,9 +459,12 @@ private struct FloatingMiniPlayer: View {
                                 swipeOffsetX = 0
                             }
                         }
-                    } else if swipeOffsetX != 0 {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                            swipeOffsetX = 0
+                    } else {
+                        if swipeOffsetX != 0 || swipeOffsetY != 0 {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                swipeOffsetX = 0
+                                swipeOffsetY = 0
+                            }
                         }
                     }
                 }
