@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var showCrashLog = false
     @State private var crashText = ""
     @State private var waveformStatus = ""
+    @State private var streamCacheUsedBytes: Int64 = 0
+    @State private var streamCacheStatus = ""
 
     private let bitrates = [0, 320, 256, 192, 128]
     private var appVersion: String {
@@ -200,6 +202,69 @@ struct SettingsView: View {
                 Label("테마", systemImage: "paintpalette.fill")
             }
 
+            // 8.5. 가사 표시 설정
+            Section {
+                Picker("가사 표시 방식", selection: $prefs.lyricsStaticMode) {
+                    Text("흐르는 싱크 가사").tag(false)
+                    Text("일반 가사 고정").tag(true)
+                }
+                .pickerStyle(.segmented)
+
+                Toggle("한국어 번역 기본 표시", isOn: $prefs.lyricsTranslateOn)
+                    .tint(ShyniTheme.accent)
+
+                Text(prefs.lyricsStaticMode
+                     ? "싱크가 있는 곡도 전체 가사를 움직이지 않고 고정으로 보여줍니다."
+                     : "싱크 가사가 없는 곡은 무료 LRCLIB DB에서 자동으로 찾아 기기 캐시에만 저장합니다. (서버 원본 변경 없음)")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(ShyniTheme.text2)
+            } header: {
+                Label("가사", systemImage: "quote.bubble")
+            }
+
+            // 8.6. 스트림 캐시 관리
+            Section {
+                HStack {
+                    Text("현재 사용량")
+                    Spacer()
+                    Text("\(formatBytes(streamCacheUsedBytes)) / \(prefs.streamCacheLimitMb >= 1024 ? "\(prefs.streamCacheLimitMb / 1024) GB" : "\(prefs.streamCacheLimitMb) MB")")
+                        .font(.system(size: 14.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(ShyniTheme.accent)
+                }
+
+                Picker("캐시 최대 용량", selection: $prefs.streamCacheLimitMb) {
+                    Text("250MB").tag(250)
+                    Text("500MB").tag(500)
+                    Text("1GB").tag(1024)
+                    Text("2GB").tag(2048)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: prefs.streamCacheLimitMb) { _, _ in
+                    PlaybackManager.pruneStreamCache()
+                    refreshStreamCacheUsage()
+                }
+
+                HStack {
+                    Button("스트림 캐시 비우기") {
+                        let freed = PlaybackManager.clearStreamCache()
+                        streamCacheUsedBytes = 0
+                        streamCacheStatus = freed > 0 ? "\(formatBytes(freed)) 정리됨" : "비어 있습니다"
+                    }
+                    .foregroundStyle(ShyniTheme.error)
+                    Spacer()
+                    if !streamCacheStatus.isEmpty {
+                        Text(streamCacheStatus)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(ShyniTheme.text2)
+                    }
+                }
+            } header: {
+                Label("스트림 캐시", systemImage: "internaldrive")
+            } footer: {
+                Text("한 번 재생한 곡과 미리 받아둔 다음 곡을 임시 보관합니다. 용량이 가득 차면 오래된 곡부터 자동 삭제됩니다.")
+                    .font(.system(size: 13))
+            }
+
             // 9. 오류 기록
             Section {
                 Button("최근 오류 보기") {
@@ -282,6 +347,18 @@ struct SettingsView: View {
             Button("닫기", role: .cancel) {}
         } message: {
             Text(crashText)
+        }
+        .onAppear {
+            refreshStreamCacheUsage()
+        }
+    }
+
+    private func refreshStreamCacheUsage() {
+        DispatchQueue.global(qos: .utility).async {
+            let bytes = PlaybackManager.streamCacheBytes()
+            DispatchQueue.main.async {
+                streamCacheUsedBytes = bytes
+            }
         }
     }
 

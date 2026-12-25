@@ -53,6 +53,8 @@ struct NowPlayingView: View {
     @State private var translationAlreadyKorean = false
     @State private var translationNotice: String? = nil
     @State private var translateTask: Task<Void, Never>? = nil
+    @State private var lyricsFromLrclib = false
+    @State private var lrclibTask: Task<Void, Never>? = nil
 
     private var isDark: Bool { colorScheme == .dark }
     private var preset: AppThemePreset { ShyniTheme.activePreset }
@@ -762,7 +764,7 @@ struct NowPlayingView: View {
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Color.white.opacity(0.72))
                         }
-                    } else if !lyricsLines.isEmpty {
+                    } else if !lyricsLines.isEmpty && !prefs.lyricsStaticMode {
                         let currentIdx = LrcParser.currentIndex(in: lyricsLines, positionMs: playback.positionMs)
                         ScrollViewReader { lProxy in
                             ScrollView(showsIndicators: false) {
@@ -873,25 +875,31 @@ struct NowPlayingView: View {
                             }
                         }
                     } else if let raw = lyricsRaw, LrcParser.hasWords(raw) {
-                        let plainRows = plainLyricRows(raw)
+                        let staticRows = lyricsLines.isEmpty ? plainLyricRows(raw) : lyricsLines.map(\.text)
                         ScrollView(showsIndicators: false) {
                             LazyVStack(alignment: .leading, spacing: 14) {
-                                ForEach(Array(plainRows.enumerated()), id: \.offset) { idx, row in
+                                ForEach(Array(staticRows.enumerated()), id: \.offset) { idx, row in
                                     if row.isEmpty {
                                         Spacer().frame(height: 8)
                                     } else {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(row)
                                                 .font(.system(size: 21.5, weight: .semibold))
-                                                .foregroundStyle(Color.white.opacity(0.92))
+                                                .foregroundStyle(Color.white.opacity(0.95))
                                             if prefs.lyricsTranslateOn, let tr = translatedLines[idx], !tr.isEmpty {
                                                 Text(tr)
                                                     .font(.system(size: 16, weight: .medium))
-                                                    .foregroundStyle(Color.white.opacity(0.68))
+                                                    .foregroundStyle(Color.white.opacity(0.72))
                                                     .transition(.opacity)
                                             }
                                         }
                                     }
+                                }
+                                if lyricsFromLrclib {
+                                    Text("싱크 가사 출처 · LRCLIB (기기 캐시)")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(Color.white.opacity(0.42))
+                                        .padding(.top, 10)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1054,6 +1062,28 @@ struct NowPlayingView: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("가사 번역")
+
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            prefs.lyricsStaticMode.toggle()
+                        }
+                        showTransientTranslationNotice(prefs.lyricsStaticMode ? "일반 가사 고정 모드" : "흐르는 싱크 가사 모드")
+                    } label: {
+                        Image(systemName: "text.alignleft")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(prefs.lyricsStaticMode ? .white : Color.white.opacity(0.76))
+                            .frame(width: 42, height: 34)
+                            .background(
+                                prefs.lyricsStaticMode ? Color.white.opacity(0.28) : .clear,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                    }
+                    .disabled(lyricsLines.isEmpty)
+                    .opacity(lyricsLines.isEmpty ? 0.32 : 1.0)
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel(prefs.lyricsStaticMode ? "흐르는 가사로 전환" : "일반 가사로 고정")
 
                     Button {
                         Haptics.selection()
@@ -1250,8 +1280,10 @@ struct NowPlayingView: View {
         guard key != lastLyricsTrackKey else { return }
         lastLyricsTrackKey = key
         translateTask?.cancel()
+        lrclibTask?.cancel()
         lyricsRaw = nil
         lyricsLines = []
+        lyricsFromLrclib = false
         translatedLines = [:]
         translationLoading = false
         translationAlreadyKorean = false
@@ -1259,39 +1291,87 @@ struct NowPlayingView: View {
         lyricsLoading = true
 
         Task {
-            // Check offline lyrics file first
+            // 1. Check offline lyrics file first
             if let lPath = item.downloadLyrics,
                let raw = try? String(contentsOfFile: lPath, encoding: .utf8),
                LrcParser.hasWords(raw) {
+                let parsed = LrcParser.parse(raw)
                 await MainActor.run {
+                    guard self.lastLyricsTrackKey == key else { return }
                     self.lyricsRaw = raw
-                    self.lyricsLines = LrcParser.parse(raw)
+                    self.lyricsLines = parsed
                     self.lyricsLoading = false
                     if self.prefs.lyricsTranslateOn {
                         self.ensureTranslationLoaded(for: item, userInitiated: false)
                     }
+                    if parsed.isEmpty {
+                        self.tryLrclibUpgrade(for: item, expectedKey: key, hadPlain: true)
+                    }
                 }
                 return
             }
+
+            // 2. Fetch from Shyni server
             do {
                 let ref = LibRef.from(lib: item.lib, originKey: item.originKey)
                 if let best = try await ShyniApi.shared.fetchBestLyrics(ref: ref, itemId: item.itemId) {
+                    let parsed = LrcParser.parse(best.text)
                     await MainActor.run {
+                        guard self.lastLyricsTrackKey == key else { return }
                         self.lyricsRaw = best.text
-                        self.lyricsLines = LrcParser.parse(best.text)
+                        self.lyricsLines = parsed
                         self.lyricsLoading = false
                         if self.prefs.lyricsTranslateOn {
                             self.ensureTranslationLoaded(for: item, userInitiated: false)
                         }
+                        // Never touch LRCLIB when server already provides synced .lrc (0ms overhead!)
+                        if parsed.isEmpty {
+                            self.tryLrclibUpgrade(for: item, expectedKey: key, hadPlain: true)
+                        }
                     }
                 } else {
                     await MainActor.run {
-                        self.lyricsUnavailable = true
-                        self.lyricsLoading = false
+                        guard self.lastLyricsTrackKey == key else { return }
+                        self.tryLrclibUpgrade(for: item, expectedKey: key, hadPlain: false)
                     }
                 }
             } catch {
                 await MainActor.run {
+                    guard self.lastLyricsTrackKey == key else { return }
+                    self.tryLrclibUpgrade(for: item, expectedKey: key, hadPlain: false)
+                }
+            }
+        }
+    }
+
+    private func tryLrclibUpgrade(for item: QueueItem, expectedKey: String, hadPlain: Bool) {
+        lrclibTask?.cancel()
+        let durMs = item.durationMs > 0 ? item.durationMs : playback.durationMs
+        lrclibTask = Task {
+            let synced = await LrclibClient.shared.fetchSyncedLyrics(
+                title: item.title,
+                artist: item.artist,
+                album: item.album,
+                durationMs: durMs
+            )
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard self.lastLyricsTrackKey == expectedKey else { return }
+                if let synced, !LrcParser.parse(synced).isEmpty {
+                    let parsed = LrcParser.parse(synced)
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        self.lyricsRaw = synced
+                        self.lyricsLines = parsed
+                        self.lyricsFromLrclib = true
+                        self.lyricsUnavailable = false
+                        self.lyricsLoading = false
+                    }
+                    if self.prefs.lyricsTranslateOn {
+                        self.translatedLines = [:]
+                        self.ensureTranslationLoaded(for: item, userInitiated: false)
+                    }
+                } else if !hadPlain {
+                    self.lyricsUnavailable = true
                     self.lyricsLoading = false
                 }
             }

@@ -14,6 +14,9 @@ struct PlaylistUrlImportSheet: View {
     @State private var isError = false
     @State private var isSuccess = false
     @State private var pollTask: Task<Void, Never>?
+    @State private var lastResult: ShyniApi.ImportJobResult? = nil
+    @State private var searchRow: ShyniApi.ImportReportRow? = nil
+    @State private var addedRowIds: Set<String> = []
 
     private var isSpotifyURL: Bool {
         guard let comps = URLComponents(string: urlText.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -96,6 +99,74 @@ struct PlaylistUrlImportSheet: View {
                     }
                 }
 
+                if let res = lastResult, !res.excludedRows.isEmpty {
+                    Section {
+                        ForEach(res.excludedRows) { row in
+                            let isAdded = addedRowIds.contains(row.id)
+                            HStack(alignment: .top, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text("\(row.position)번")
+                                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                            .foregroundStyle(ShyniTheme.text2)
+                                        Text(row.statusLabel)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(
+                                                (row.status == "unavailable" ? ShyniTheme.error : ShyniTheme.accent).opacity(0.14),
+                                                in: Capsule()
+                                            )
+                                    }
+                                    Text(row.title)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(ShyniTheme.text)
+                                        .lineLimit(2)
+                                    if !row.artistName.isEmpty {
+                                        Text(row.artistName)
+                                            .font(.system(size: 13.5))
+                                            .foregroundStyle(ShyniTheme.text2)
+                                            .lineLimit(1)
+                                    }
+                                    if let reason = row.reasonMessage, !reason.isEmpty {
+                                        Text(reason)
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(ShyniTheme.text2.opacity(0.88))
+                                            .lineLimit(2)
+                                    }
+                                }
+                                Spacer(minLength: 6)
+                                if isAdded {
+                                    Label("추가됨", systemImage: "checkmark.circle.fill")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(ShyniTheme.accent)
+                                        .padding(.top, 4)
+                                } else {
+                                    Button {
+                                        searchRow = row
+                                    } label: {
+                                        Text("검색해서 추가")
+                                            .font(.system(size: 12.5, weight: .bold))
+                                            .foregroundStyle(ShyniTheme.onAccent)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(ShyniTheme.accent, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(.top, 2)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    } header: {
+                        Text("제외된 곡 (\(res.excludedRows.count)곡)")
+                    } footer: {
+                        Text("제목/가수가 살짝 달라 매칭에서 빠진 곡은 '검색해서 추가'로 바로 넣을 수 있습니다.")
+                            .font(.system(size: 13))
+                    }
+                }
+
                 Section {
                     Button {
                         Task { await startImport() }
@@ -127,6 +198,17 @@ struct PlaylistUrlImportSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
+            .sheet(item: $searchRow) { row in
+                QuickTrackSearchAddSheet(
+                    initialQuery: [row.title, row.artistName].filter { !$0.isEmpty }.joined(separator: " "),
+                    targetPlaylistId: lastResult?.playlistId,
+                    targetPlaylistName: lastResult?.playlistName,
+                    onAdded: {
+                        addedRowIds.insert(row.id)
+                        PrefsStore.shared.bumpDataRevision()
+                    }
+                )
+            }
             .onDisappear {
                 pollTask?.cancel()
             }
@@ -145,6 +227,8 @@ struct PlaylistUrlImportSheet: View {
         isImporting = true
         isError = false
         isSuccess = false
+        lastResult = nil
+        addedRowIds.removeAll()
         statusMessage = "전체 곡과 저장 대상을 확인 중입니다…"
 
         do {
@@ -193,6 +277,7 @@ struct PlaylistUrlImportSheet: View {
                 self.isImporting = false
                 if job.status == "ready" {
                     self.isSuccess = true
+                    self.lastResult = job
                     let omitted = job.unmatchedCount + job.unavailableCount
                     var msg = "\(job.playlistName ?? "재생목록") · \(job.trackCount)곡을 추가했습니다!"
                     if omitted > 0 { msg += " (\(omitted)곡 제외)" }
@@ -202,9 +287,184 @@ struct PlaylistUrlImportSheet: View {
                     Haptics.success()
                 } else {
                     self.isError = true
+                    self.lastResult = job
                     self.statusMessage = job.errorMessage ?? "가져오기를 완료하지 못했습니다."
                 }
             }
+        }
+    }
+}
+
+/// Quick in-place search sheet launched from excluded import report rows to manually add missing songs.
+private struct QuickTrackSearchAddSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var query: String
+    let targetPlaylistId: Int?
+    let targetPlaylistName: String?
+    let onAdded: () -> Void
+
+    @State private var results: [SearchHit] = []
+    @State private var searching = false
+    @State private var addedIds: Set<String> = []
+    @State private var pickerTracks: [Track]? = nil
+    @State private var errorMsg: String? = nil
+
+    init(initialQuery: String, targetPlaylistId: Int?, targetPlaylistName: String?, onAdded: @escaping () -> Void) {
+        _query = State(initialValue: initialQuery)
+        self.targetPlaylistId = targetPlaylistId
+        self.targetPlaylistName = targetPlaylistName
+        self.onAdded = onAdded
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(ShyniTheme.text2)
+                    TextField("곡 제목 또는 가수 검색", text: $query)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await runSearch() } }
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(ShyniTheme.text2)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button("검색") {
+                        Task { await runSearch() }
+                    }
+                    .font(.system(size: 14.5, weight: .bold))
+                    .foregroundStyle(ShyniTheme.accent)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(ShyniTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                if searching {
+                    ProgressView("검색 중…")
+                        .tint(ShyniTheme.accent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let err = errorMsg {
+                    Text(err)
+                        .font(.system(size: 15))
+                        .foregroundStyle(ShyniTheme.error)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else if results.isEmpty {
+                    Text("검색 결과가 없습니다.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(ShyniTheme.text2)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else {
+                    List(results) { hit in
+                        let isAdded = addedIds.contains(hit.id)
+                        HStack(spacing: 12) {
+                            ShyniArtworkView(urlString: hit.thumbUrl, title: hit.title, cornerRadius: 8)
+                                .frame(width: 46, height: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hit.title)
+                                    .font(.system(size: 15.5, weight: .semibold))
+                                    .foregroundStyle(ShyniTheme.text)
+                                    .lineLimit(1)
+                                let sub = [hit.subtitle, hit.albumTitle].filter { !$0.isEmpty }.joined(separator: " · ")
+                                Text(sub)
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(ShyniTheme.text2)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button {
+                                Task { await addHit(hit) }
+                            } label: {
+                                if isAdded {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(ShyniTheme.accent)
+                                } else {
+                                    Text("추가")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(ShyniTheme.onAccent)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(ShyniTheme.accent, in: Capsule())
+                                }
+                            }
+                            .disabled(isAdded)
+                            .buttonStyle(.plain)
+                        }
+                        .listRowBackground(ShyniTheme.bg)
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .background(ShyniTheme.bg)
+            .navigationTitle(targetPlaylistName.map { "'\($0)'에 추가" } ?? "검색해서 추가")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .sheet(isPresented: Binding(get: { pickerTracks != nil }, set: { if !$0 { pickerTracks = nil } })) {
+                if let tracks = pickerTracks {
+                    PlaylistPickerSheet(tracks: tracks)
+                }
+            }
+            .task {
+                await runSearch()
+            }
+        }
+    }
+
+    private func runSearch() async {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        searching = true
+        errorMsg = nil
+        do {
+            let hits = try await ShyniApi.shared.searchGlobal(
+                query: q,
+                kindsMask: PrefsStore.searchTrack,
+                expand: PrefsStore.shared.searchExpand(),
+                sort: PrefsStore.searchSortRelevance
+            )
+            results = hits.filter { $0.kind == PrefsStore.searchTrack }
+        } catch {
+            errorMsg = AppErrors.friendly(error)
+        }
+        searching = false
+    }
+
+    private func addHit(_ hit: SearchHit) async {
+        let track = Track(
+            lib: hit.lib,
+            itemId: hit.itemId,
+            title: hit.title,
+            artist: hit.subtitle,
+            album: hit.albumTitle,
+            durationMs: 0,
+            artworkUrl: hit.thumbUrl,
+            originKey: hit.originKey
+        )
+        guard let pid = targetPlaylistId else {
+            pickerTracks = [track]
+            return
+        }
+        do {
+            let res = try await ShyniApi.shared.addTrackToPlaylist(playlistId: pid, track: track)
+            addedIds.insert(hit.id)
+            onAdded()
+            ToastCenter.shared.show(res == .alreadyPresent ? "이미 재생목록에 있는 곡입니다" : "'\(hit.title)' 곡을 추가했습니다")
+        } catch {
+            ToastCenter.shared.show(AppErrors.friendly(error), isError: true)
         }
     }
 }

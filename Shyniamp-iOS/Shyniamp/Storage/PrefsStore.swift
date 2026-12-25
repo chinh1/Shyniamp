@@ -96,6 +96,12 @@ final class PrefsStore {
     var lyricsTranslateOn: Bool {
         didSet { defaults.set(lyricsTranslateOn, forKey: "lyrics_translate_on") }
     }
+    var lyricsStaticMode: Bool {
+        didSet { defaults.set(lyricsStaticMode, forKey: "lyrics_static_mode") }
+    }
+    var streamCacheLimitMb: Int {
+        didSet { defaults.set(streamCacheLimitMb, forKey: "stream_cache_limit_mb") }
+    }
 
     // Experimental Waveform
     var deviceWaveformEnabled: Bool {
@@ -215,6 +221,9 @@ final class PrefsStore {
         vizMode = defaults.string(forKey: "viz_mode") ?? "bars"
         vizOn = defaults.bool(forKey: "viz_on")
         lyricsTranslateOn = defaults.bool(forKey: "lyrics_translate_on")
+        lyricsStaticMode = defaults.bool(forKey: "lyrics_static_mode")
+        let storedCacheMb = defaults.object(forKey: "stream_cache_limit_mb") as? Int ?? 250
+        streamCacheLimitMb = max(250, storedCacheMb)
 
         deviceWaveformEnabled = defaults.bool(forKey: "device_waveform_enabled")
         realtimeWaveformEnabled = defaults.bool(forKey: "realtime_waveform_enabled")

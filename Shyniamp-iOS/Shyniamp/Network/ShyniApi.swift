@@ -970,15 +970,36 @@ actor ShyniApi {
 
     // MARK: Playlist URL Import (Genie / Spotify) & Tag Playlists
 
+    struct ImportReportRow: Identifiable, Equatable {
+        let id: String
+        let position: Int
+        let title: String
+        let artistName: String
+        let status: String // "unmatched", "unavailable", "duplicate", "stored"
+        let reasonMessage: String?
+        let keptPosition: Int?
+
+        var statusLabel: String {
+            switch status {
+            case "unmatched": return "미매칭"
+            case "unavailable": return "재생 소스 없음"
+            case "duplicate": return "중복"
+            default: return status
+            }
+        }
+    }
+
     struct ImportJobResult: Equatable {
         let requestId: String
         let status: String // "pending", "ready", "failed", etc.
         let pollAfterMs: Int
+        var playlistId: Int? = nil
         var playlistName: String? = nil
         var trackCount: Int = 0
         var unmatchedCount: Int = 0
         var unavailableCount: Int = 0
         var duplicateCount: Int = 0
+        var excludedRows: [ImportReportRow] = []
         var errorMessage: String? = nil
     }
 
@@ -1078,15 +1099,42 @@ actor ShyniApi {
         let status = (json["status"] as? String) ?? "failed"
         let poll = max(1000, min(5000, intValue(json["poll_after_ms"]) ?? 1500))
         if let pl = json["playlist"] as? [String: Any] {
+            var reportArr = pl["import_report"] as? [[String: Any]]
+            if reportArr == nil, let recipients = pl["recipients"] as? [[String: Any]], let first = recipients.first {
+                reportArr = first["import_report"] as? [[String: Any]]
+            }
+            var excluded: [ImportReportRow] = []
+            if let rows = reportArr {
+                for (idx, row) in rows.enumerated() {
+                    let st = (row["status"] as? String ?? "").lowercased()
+                    guard st == "unmatched" || st == "unavailable" else { continue }
+                    let pos = intValue(row["position"]) ?? (idx + 1)
+                    let title = firstString(row, ["title", "name"]) ?? "제목 없음"
+                    let artist = firstString(row, ["artist_name", "artist"]) ?? ""
+                    let reason = firstString(row, ["reason_message", "message"])
+                    let kept = intValue(row["kept_position"])
+                    excluded.append(ImportReportRow(
+                        id: "\(pos)-\(st)-\(title)",
+                        position: pos,
+                        title: title,
+                        artistName: artist,
+                        status: st,
+                        reasonMessage: reason,
+                        keptPosition: kept
+                    ))
+                }
+            }
             return ImportJobResult(
                 requestId: reqId,
                 status: status,
                 pollAfterMs: poll,
+                playlistId: intValue(pl["id"]) ?? intValue(pl["playlist_id"]),
                 playlistName: firstString(pl, ["name", "title"]) ?? "재생목록",
                 trackCount: intValue(pl["track_count"]) ?? 0,
                 unmatchedCount: intValue(pl["unmatched_count"]) ?? 0,
                 unavailableCount: intValue(pl["unavailable_count"]) ?? 0,
-                duplicateCount: intValue(pl["duplicate_count"]) ?? 0
+                duplicateCount: intValue(pl["duplicate_count"]) ?? 0,
+                excludedRows: excluded
             )
         }
         let err = firstString(json, ["detail", "message", "error"])

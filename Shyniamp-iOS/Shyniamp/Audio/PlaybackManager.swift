@@ -861,8 +861,9 @@ final class PlaybackManager {
         return guessed == "audio" ? "mp3" : guessed
     }
 
-    private static func pruneStreamCache() {
-        let maxBytes: Int64 = 250 * 1024 * 1024
+    static func pruneStreamCache() {
+        let limitMb = max(250, PrefsStore.shared.streamCacheLimitMb)
+        let maxBytes: Int64 = Int64(limitMb) * 1024 * 1024
         DispatchQueue.global(qos: .background).async {
             let fm = FileManager.default
             let dir = streamCacheDir()
@@ -883,6 +884,34 @@ final class PlaybackManager {
                 if total <= (maxBytes * 7) / 10 { break }
             }
         }
+    }
+
+    static func streamCacheBytes() -> Int64 {
+        let fm = FileManager.default
+        let dir = streamCacheDir()
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for f in files {
+            if let s = try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                total += Int64(s)
+            }
+        }
+        return total
+    }
+
+    @discardableResult
+    static func clearStreamCache() -> Int64 {
+        let fm = FileManager.default
+        let dir = streamCacheDir()
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var freed: Int64 = 0
+        for f in files {
+            let s = Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            if (try? fm.removeItem(at: f)) != nil {
+                freed += s
+            }
+        }
+        return freed
     }
 
     private func startLocalEngine(url: URL, item: QueueItem, seekMs: Int64, autoPlay: Bool) {
