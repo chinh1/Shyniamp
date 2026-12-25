@@ -167,7 +167,12 @@ final class PrefsStore {
         didSet { defaults.set(playlistSectionForm, forKey: "playlist_section_form") }
     }
     var recentAlbumsPerLibrary: Bool {
-        didSet { defaults.set(recentAlbumsPerLibrary, forKey: "recent_albums_per_library") }
+        didSet {
+            defaults.set(recentAlbumsPerLibrary, forKey: "recent_albums_per_library")
+            if oldValue != recentAlbumsPerLibrary {
+                bumpDataRevision()
+            }
+        }
     }
     var recentAlbumsSectionForm: String {
         didSet { defaults.set(recentAlbumsSectionForm, forKey: "recent_albums_section_form") }
@@ -420,8 +425,17 @@ final class PrefsStore {
 
     // MARK: Recent Album Libraries (per server)
 
+    private var serverHash: String {
+        var hash: UInt64 = 14695981039346656037
+        for byte in serverUrl.lowercased().utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1099511628211
+        }
+        return String(hash, radix: 16)
+    }
+
     private func recentLibsKey() -> String {
-        "recent_albums_libraries_\(serverUrl.hashValue)"
+        "recent_albums_libraries_\(serverHash)"
     }
 
     func recentAlbumLibraryOrder() -> [(id: String, visible: Bool)] {
@@ -442,8 +456,6 @@ final class PrefsStore {
     }
 
     // MARK: Search Preferences (per server)
-
-    private var serverHash: Int { serverUrl.hashValue }
 
     func searchExpand() -> Bool {
         defaults.object(forKey: "search_expand_\(serverHash)") as? Bool ?? true

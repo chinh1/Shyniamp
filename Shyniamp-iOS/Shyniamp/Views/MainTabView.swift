@@ -173,8 +173,12 @@ private struct SleekTabBar: View {
             HStack(spacing: 0) {
                 ForEach(MainTabView.Tab.allCases) { tab in
                     Button {
-                        if selected != tab { Haptics.selection() }
-                        selected = tab
+                        if selected == tab {
+                            popActiveNavToRoot()
+                        } else {
+                            Haptics.selection()
+                            selected = tab
+                        }
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: tab.icon)
@@ -206,6 +210,30 @@ private struct SleekTabBar: View {
     private var safeBottomInset: CGFloat {
         let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
         return max(10, scene?.keyWindow?.safeAreaInsets.bottom ?? 18)
+    }
+
+    private func popActiveNavToRoot() {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let root = scene.keyWindow?.rootViewController else { return }
+        if let nav = findDeepNavigationController(in: root), nav.viewControllers.count > 1 {
+            nav.popToRootViewController(animated: true)
+        }
+    }
+
+    private func findDeepNavigationController(in vc: UIViewController) -> UINavigationController? {
+        if let presented = vc.presentedViewController,
+           let nav = findDeepNavigationController(in: presented) {
+            return nav
+        }
+        if let nav = vc as? UINavigationController, nav.viewControllers.count > 1 {
+            return nav
+        }
+        for child in vc.children {
+            if let nav = findDeepNavigationController(in: child) {
+                return nav
+            }
+        }
+        return vc as? UINavigationController
     }
 }
 

@@ -22,6 +22,7 @@ struct HomeView: View {
     @State private var showPlaylistOrder = false
     @State private var newPlaylistName = ""
     @State private var hasLoadedSnapshot = false
+    @State private var lastRefreshAt: Date? = nil
 
     private var gridColumns: [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: 12), count: max(1, min(8, prefs.cardColumnsHome)))
@@ -167,12 +168,20 @@ struct HomeView: View {
                 }
             }
             if prefs.configured {
-                await refresh(force: false)
+                let isStale = lastRefreshAt.map { Date().timeIntervalSince($0) > 60 } ?? true
+                if isStale || recentAlbums.isEmpty {
+                    await refresh(force: false)
+                }
             }
         }
         .onChange(of: prefs.dataRevision) { _, _ in
             if prefs.configured {
                 Task { await refresh(force: false) }
+            }
+        }
+        .onChange(of: prefs.recentAlbumsPerLibrary) { _, _ in
+            if prefs.configured {
+                Task { await refresh(force: true) }
             }
         }
     }
@@ -500,17 +509,36 @@ struct HomeView: View {
             if prefs.recentAlbumsPerLibrary {
                 let order = prefs.recentAlbumLibraryOrder()
                 let disabledIds = Set(order.filter { !$0.visible }.map(\.id))
-                var merged: [Album] = []
-                for lib in libs where !disabledIds.contains(lib.federatedId) {
-                    if let albs = try? await ShyniApi.shared.fetchAlbums(ref: lib.ref) {
-                        merged.append(contentsOf: albs)
+                let enabledLibs = libs.filter { !disabledIds.contains($0.federatedId) }
+                let (merged, anyOk) = await withTaskGroup(of: [Album]?.self) { group -> ([Album], Bool) in
+                    for lib in enabledLibs {
+                        group.addTask {
+                            try? await ShyniApi.shared.fetchAlbums(ref: lib.ref)
+                        }
                     }
+                    var acc: [Album] = []
+                    var ok = false
+                    for await batch in group {
+                        if let batch {
+                            ok = true
+                            acc.append(contentsOf: batch)
+                        }
+                    }
+                    return (acc, ok)
                 }
-                recentAlbums = Array(merged.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }.prefix(300))
+                guard !Task.isCancelled else { return }
+                if anyOk {
+                    recentAlbums = Array(merged.sorted { ($0.addedAt ?? "") > ($1.addedAt ?? "") }.prefix(300))
+                } else if recentAlbums.isEmpty {
+                    recentAlbums = home.recentAlbums
+                }
             } else {
+                guard !Task.isCancelled else { return }
                 recentAlbums = home.recentAlbums
             }
 
+            guard !Task.isCancelled else { return }
+            lastRefreshAt = Date()
             HomeSnapshotStore.save(HomeSnapshotData(
                 quickPicks: quickPicks,
                 playlists: playlists,
@@ -519,6 +547,8 @@ struct HomeView: View {
                 recentAlbums: recentAlbums,
                 libraries: libraries
             ))
+        } catch is CancellationError {
+            return
         } catch {
             errorMsg = AppErrors.friendly(error)
         }

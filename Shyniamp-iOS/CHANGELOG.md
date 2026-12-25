@@ -1,5 +1,13 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Home Tab Pop-to-Root & Recent Albums Stability Fix)
+- **앨범·하위 화면에서 하단 `홈` 탭(및 현재 탭) 누르면 바로 첫 화면으로 복귀!**
+  - 기존에는 이미 `홈` 탭 상태라 눌러도 반응 없던 문제 해결 → `UINavigationController.popToRootViewController`로 부드러운 네이티브 슬라이드 복귀 (스크롤·상태 그대로 유지!)
+- **`최근 추가된 앨범 · 라이브러리별 탐색 적용` 사라짐/미반영 버그 완벽 수정!**
+  - 앨범 들어갔다 뒤로 올 때 `.task` 재실행·취소로 `recentAlbums`가 빈 배열(`[]`)로 덮어써지던 버그 수정 (이제 60초 내 복귀 시 즉시 유지 + 실패/취소 시 기존 목록 보호 + 라이브러리별 병렬 조회!)
+  - `PrefsStore`의 서버별 설정 키가 Swift `hashValue`(앱 재실행마다 랜덤 변경!)를 쓰던 버그 → 고정 **FNV-1a 해시**로 변경 (선택한 라이브러리 순서·체크·검색 옵션이 앱 껐다 켜도 영구 유지!)
+  - 설정 토글 변경 시 홈 자동 반영(직접 당겨서 새로고침 안 해도 즉시 적용!)
+
 ## v1.0.7m-ios (Faster Album Loading & Smooth 120Hz Color Cache)
 - **앨범 상세 트랙 로딩 속도 개선 & 버벅임 제거!**
   - 기존 `fetchAlbumDetail`(설명·장르·제작진 등) 응답이 올 때까지 트랙 리스트가 묶여 있던 구조 → **트랙 리스트 즉시 우선 표시**, 상세 정보는 뒤에서 따로 채우도록 분리!
