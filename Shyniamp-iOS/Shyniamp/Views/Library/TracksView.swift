@@ -16,6 +16,7 @@ struct TracksView: View {
     @State private var tracks: [Track] = []
     @State private var albumDetail: AlbumDetail? = nil
     @State private var heroImage: UIImage? = nil
+    @State private var cachedPageColors: (Color, Color, Color)? = nil
     @State private var loading = false
     @State private var errorMsg: String? = nil
     @State private var detailExpanded = false
@@ -76,10 +77,7 @@ struct TracksView: View {
     }
 
     private var pageColors: (Color, Color, Color) {
-        if heroImage != nil {
-            return ArtworkPalette.albumPageColors(from: heroImage, dark: colorScheme == .dark)
-        }
-        return (ShyniTheme.bg, ShyniTheme.bg, ShyniTheme.bg)
+        cachedPageColors ?? (ShyniTheme.bg, ShyniTheme.bg, ShyniTheme.bg)
     }
 
     var body: some View {
@@ -144,10 +142,23 @@ struct TracksView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 50)
                     } else if let err = errorMsg, displayedTracks.isEmpty {
-                        Text(err)
-                            .font(.system(size: 15.5))
-                            .foregroundStyle(ShyniTheme.text2)
-                            .padding(24)
+                        VStack(spacing: 12) {
+                            Text(err)
+                                .font(.system(size: 15.5))
+                                .foregroundStyle(ShyniTheme.text2)
+                                .multilineTextAlignment(.center)
+                            Button("다시 시도") {
+                                Task { await load() }
+                            }
+                            .font(.system(size: 14.5, weight: .bold))
+                            .foregroundStyle(ShyniTheme.onAccent)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(ShyniTheme.accent, in: Capsule())
+                            .buttonStyle(.plain)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
                     } else if displayedTracks.isEmpty {
                         Text(isLikedMode ? "0곡 · 재생 화면에서 하트를 눌러 추가하세요" : "곡이 없습니다.")
                             .font(.system(size: 15.5))
@@ -252,6 +263,11 @@ struct TracksView: View {
                 CoverPickSheet(playlist: pl)
             }
         }
+        .onChange(of: colorScheme) { _, newScheme in
+            if let img = heroImage {
+                cachedPageColors = ArtworkPalette.albumPageColors(from: img, dark: newScheme == .dark)
+            }
+        }
         .task { await load() }
     }
 
@@ -317,8 +333,10 @@ struct TracksView: View {
                 title: title,
                 cornerRadius: 16,
                 onImageLoaded: { img in
+                    let cols = ArtworkPalette.albumPageColors(from: img, dark: colorScheme == .dark)
                     withAnimation(.easeInOut(duration: 0.4)) {
                         heroImage = img
+                        cachedPageColors = cols
                     }
                 }
             )
@@ -361,33 +379,36 @@ struct TracksView: View {
 
                     let yearStr = (albumDetail?.year ?? alb.year).map { "\($0)년" }
                     let genreStr = albumDetail?.genres.first
+                    let countStr = (loading && displayedTracks.isEmpty) ? nil : "\(displayedTracks.count)곡"
                     let metaParts = [
                         genreStr,
                         yearStr,
-                        "\(displayedTracks.count)곡",
+                        countStr,
                         totalDurationMs > 0 ? formatDurationMs(totalDurationMs) : nil
                     ].compactMap { $0 }
 
-                    HStack(spacing: 5) {
-                        Text(metaParts.joined(separator: " · "))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(ShyniTheme.text2)
-                            .lineLimit(1)
+                    if !metaParts.isEmpty || losslessLabel != nil {
+                        HStack(spacing: 5) {
+                            Text(metaParts.joined(separator: " · "))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(ShyniTheme.text2)
+                                .lineLimit(1)
 
-                        if let lossless = losslessLabel {
-                            HStack(spacing: 2.5) {
-                                Text("·")
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                Text(lossless)
-                                    .font(.system(size: 12.5, weight: .semibold))
+                            if let lossless = losslessLabel {
+                                HStack(spacing: 2.5) {
+                                    if !metaParts.isEmpty { Text("·") }
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(lossless)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(ShyniTheme.text2)
+                                .lineLimit(1)
                             }
-                            .foregroundStyle(ShyniTheme.text2)
-                            .lineLimit(1)
                         }
+                        .padding(.top, 1)
                     }
-                    .padding(.top, 1)
-                } else {
+                } else if !(loading && displayedTracks.isEmpty) {
                     Text("\(displayedTracks.count)곡" + (totalDurationMs > 0 ? " · \(formatDurationMs(totalDurationMs))" : ""))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(ShyniTheme.text2)
@@ -604,18 +625,29 @@ struct TracksView: View {
             loading = true
             errorMsg = nil
             let ref = LibRef.from(lib: alb.lib, originKey: alb.originKey)
+            let detailTask = Task {
+                let d = try? await ShyniApi.shared.fetchAlbumDetail(ref: ref, albumId: alb.id)
+                if !Task.isCancelled, let d {
+                    await MainActor.run { self.albumDetail = d }
+                }
+            }
+            defer {
+                loading = false
+            }
             do {
-                async let dTask = ShyniApi.shared.fetchAlbumDetail(ref: ref, albumId: alb.id)
-                async let tTask = ShyniApi.shared.fetchAlbumTracks(ref: ref, albumId: alb.id)
-                albumDetail = try? await dTask
-                tracks = try await tTask
+                tracks = try await ShyniApi.shared.fetchAlbumTracks(ref: ref, albumId: alb.id)
+            } catch is CancellationError {
+                detailTask.cancel()
+                return
             } catch {
                 errorMsg = AppErrors.friendly(error)
             }
-            loading = false
         case .playlist(let pl):
             loading = true
             errorMsg = nil
+            defer {
+                loading = false
+            }
             do {
                 if let pkey = pl.presetKey {
                     tracks = try await ShyniApi.shared.fetchSystemPlaylistTracks(presetKey: pkey)
@@ -624,10 +656,11 @@ struct TracksView: View {
                     tracks = detail.tracks
                     canReorder = detail.canReorder
                 }
+            } catch is CancellationError {
+                return
             } catch {
                 errorMsg = AppErrors.friendly(error)
             }
-            loading = false
         }
     }
 }
