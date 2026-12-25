@@ -179,21 +179,40 @@ struct ArtistAlbumsView: View {
             }
             Button("취소", role: .cancel) {}
         }
-        .task { await load() }
+        .task {
+            if albums.isEmpty {
+                await load()
+            }
+        }
     }
 
     private func load() async {
-        loading = true
-        async let infoTask = ShyniApi.shared.fetchArtistInfo(ref: libraryRef, artistId: artist.id)
-        async let albTask = ShyniApi.shared.fetchArtistAlbums(ref: libraryRef, artistId: artist.id)
-        async let prefTask = ShyniApi.shared.fetchPreferredArtists()
-        info = try? await infoTask
-        let fetched = (try? await albTask) ?? []
-        albums = fetched.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
-        if let prefsList = try? await prefTask, let code = info?.metadataCode ?? artist.metadataCode {
-            isPreferred = prefsList.contains { $0.code == code }
+        loading = albums.isEmpty
+        defer { loading = false }
+        let infoTask = Task {
+            let fetchedInfo = try? await ShyniApi.shared.fetchArtistInfo(ref: libraryRef, artistId: artist.id)
+            if !Task.isCancelled, let fetchedInfo {
+                await MainActor.run { self.info = fetchedInfo }
+            }
+            if let prefsList = try? await ShyniApi.shared.fetchPreferredArtists(), !Task.isCancelled {
+                let code = fetchedInfo?.metadataCode ?? artist.metadataCode
+                if let code {
+                    await MainActor.run {
+                        self.isPreferred = prefsList.contains { $0.code == code }
+                    }
+                }
+            }
         }
-        loading = false
+        do {
+            let fetched = try await ShyniApi.shared.fetchArtistAlbums(ref: libraryRef, artistId: artist.id)
+            if !Task.isCancelled {
+                albums = fetched.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+            }
+        } catch is CancellationError {
+            infoTask.cancel()
+        } catch {
+            // Keep existing albums on transient failure
+        }
     }
 
     private func togglePreferred(code: String) async {

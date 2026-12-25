@@ -125,7 +125,11 @@ struct LibraryView: View {
             }
         }
         .refreshable { await load(force: true) }
-        .task { await load(force: false) }
+        .task {
+            if libraries.isEmpty {
+                await load(force: false)
+            }
+        }
     }
 
     private func libSub(_ lib: Library) -> String {
@@ -140,21 +144,24 @@ struct LibraryView: View {
 
     private func load(force: Bool) async {
         guard prefs.configured else { return }
-        loading = true
+        loading = libraries.isEmpty
         errorMsg = nil
+        defer { loading = false }
         do {
             var libs = try await ShyniApi.shared.fetchLibraries(force: force)
             libraries = libs
             for i in libs.indices {
+                if Task.isCancelled { return }
                 let dec = await ShyniApi.shared.decorateLibrary(libs[i])
                 libs[i].coverUrl = dec.coverUrl
                 libs[i].albumCount = dec.albumCount
                 libs[i].trackTotal = dec.trackTotal
             }
             libraries = libs
+        } catch is CancellationError {
+            return
         } catch {
             errorMsg = AppErrors.friendly(error)
         }
-        loading = false
     }
 }

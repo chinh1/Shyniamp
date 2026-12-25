@@ -513,7 +513,7 @@ struct HomeView: View {
                 let (merged, anyOk) = await withTaskGroup(of: [Album]?.self) { group -> ([Album], Bool) in
                     for lib in enabledLibs {
                         group.addTask {
-                            try? await ShyniApi.shared.fetchAlbums(ref: lib.ref)
+                            try? await ShyniApi.shared.fetchAlbums(ref: lib.ref, force: force)
                         }
                     }
                     var acc: [Album] = []

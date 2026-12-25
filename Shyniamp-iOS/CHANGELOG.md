@@ -1,5 +1,13 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Android-Speed Library Cache & Auto-Pagination)
+- **라이브러리(`국내가수` 등) 진입 · 뒤로가기 안드로이드급 고속화!**
+  - `ShyniApi`에 **메모리 + 디스크 캐시(`Caches/library_cache/`)** 추가 → 처음 한 번 받은 앨범·아티스트 목록은 앱 재실행 후에도 **0초 즉시 표시!**
+  - 기존엔 `앨범` 탭에서도 `아티스트` 전체 목록 끝날 때까지 대기하던 병목 제거 → **보고 있는 탭 먼저 즉시 로딩** (다른 탭은 백그라운드 프리로드)
+  - 매 렌더링마다 3번씩 전체 정렬하던 `sortedAlbums`/`sortedArtists` → **1회 사전 정렬 캐싱**으로 메인 스레드 버벅임 제거
+  - 앨범 들어갔다 뒤로 올 때 `"불러오는 중…"`으로 화면 초기화되던 버그 수정 (`LibraryBrowseView` · `LibraryView` · `ArtistAlbumsView` 모두!)
+  - 하단 `더 보기` **자동 무한 스크롤** + 깔끔한 fallback 버튼 + 당겨서 새로고침 + 오류 `다시 시도` 추가
+
 ## v1.0.7m-ios (Larger Album Typography & Instant Re-open Cache)
 - **앨범 상세 · 트랙 리스트 글씨 크기 시원하게 업그레이드!**
   - 앨범 제목 `25pt → 29pt`, 가수 `19.5pt → 22pt`, 메타(`장르 · 연도 · 곡 수 · 무손실`) `13pt → 14.5pt`, 설명·`더 보기` `14/13.5pt → 15.5/15pt`

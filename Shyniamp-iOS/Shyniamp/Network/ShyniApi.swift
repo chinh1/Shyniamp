@@ -23,6 +23,8 @@ actor ShyniApi {
     private var artistInfoCache: [String: (ts: TimeInterval, value: ArtistInfo)] = [:]
     private var albumDetailCache: [String: (ts: TimeInterval, value: AlbumDetail)] = [:]
     private var albumTracksCache: [String: (ts: TimeInterval, value: [Track])] = [:]
+    private var albumsCache: [String: (ts: TimeInterval, value: [Album])] = [:]
+    private var artistsCache: [String: (ts: TimeInterval, value: [Artist])] = [:]
     private var librariesCache: (owner: String, ts: TimeInterval, value: [Library])?
 
     private static let arrayKeys = ["items", "results", "tracks", "albums", "artists"]
@@ -157,6 +159,8 @@ actor ShyniApi {
         artistInfoCache.removeAll()
         albumDetailCache.removeAll()
         albumTracksCache.removeAll()
+        albumsCache.removeAll()
+        artistsCache.removeAll()
         librariesCache = nil
     }
 
@@ -566,10 +570,50 @@ actor ShyniApi {
 
     // MARK: Albums, Artists, Tracks
 
-    func fetchAlbums(ref: LibRef) async throws -> [Album] {
+    private nonisolated static func libraryCacheURL(kind: String, key: String) -> URL {
+        let base = PrefsStore.shared.serverUrl.lowercased()
+        let raw = "\(base)|\(kind)|\(key)"
+        var h: UInt64 = 14695981039346656037
+        for b in raw.utf8 {
+            h ^= UInt64(b)
+            h = h &* 1099511628211
+        }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        let dir = caches.appendingPathComponent("library_cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("\(kind)_\(String(h, radix: 16)).json")
+    }
+
+    func cachedAlbums(ref: LibRef) -> [Album]? {
+        let key = ref.cacheKey
+        if let c = albumsCache[key] { return c.value }
+        let url = Self.libraryCacheURL(kind: "albums", key: key)
+        guard let data = try? Data(contentsOf: url),
+              let list = try? JSONDecoder().decode([Album].self, from: data),
+              !list.isEmpty else { return nil }
+        albumsCache[key] = (0, list) // ts=0 so next fetch refreshes silently in background
+        return list
+    }
+
+    func cachedArtists(ref: LibRef) -> [Artist]? {
+        let key = ref.cacheKey
+        if let c = artistsCache[key] { return c.value }
+        let url = Self.libraryCacheURL(kind: "artists", key: key)
+        guard let data = try? Data(contentsOf: url),
+              let list = try? JSONDecoder().decode([Artist].self, from: data),
+              !list.isEmpty else { return nil }
+        artistsCache[key] = (0, list)
+        return list
+    }
+
+    func fetchAlbums(ref: LibRef, force: Bool = false) async throws -> [Album] {
+        let key = ref.cacheKey
+        if !force, let c = albumsCache[key], c.ts > 0, Date().timeIntervalSince1970 - c.ts < Self.detailTTL {
+            return c.value
+        }
         let data = try await callFor(ref: ref, path: "/libraries/\(ref.lib)/albums")
         let originBase = ref.isRemote ? ref.baseUrl : nil
-        return Self.extractList(from: data).compactMap { dict in
+        let list: [Album] = Self.extractList(from: data).compactMap { dict in
             guard let id = Self.intValue(dict["id"]) else { return nil }
             let title = Self.firstString(dict, ["title", "name"]) ?? ""
             let art = Self.absoluteFor(originBase: originBase, url: Self.firstString(dict, ["thumb_url", "poster_url"]))
@@ -583,6 +627,16 @@ actor ShyniApi {
                 artistTitle: Self.firstString(dict, ["artist_title", "artist"])
             )
         }
+        albumsCache[key] = (Date().timeIntervalSince1970, list)
+        if !list.isEmpty {
+            let url = Self.libraryCacheURL(kind: "albums", key: key)
+            Task.detached(priority: .utility) {
+                if let enc = try? JSONEncoder().encode(list) {
+                    try? enc.write(to: url, options: .atomic)
+                }
+            }
+        }
+        return list
     }
 
     func fetchAlbumDetail(ref: LibRef, albumId: Int) async throws -> AlbumDetail {
@@ -628,10 +682,14 @@ actor ShyniApi {
         return list
     }
 
-    func fetchArtists(ref: LibRef) async throws -> [Artist] {
+    func fetchArtists(ref: LibRef, force: Bool = false) async throws -> [Artist] {
+        let key = ref.cacheKey
+        if !force, let c = artistsCache[key], c.ts > 0, Date().timeIntervalSince1970 - c.ts < Self.detailTTL {
+            return c.value
+        }
         let data = try await callFor(ref: ref, path: "/libraries/\(ref.lib)/artists")
         let originBase = ref.isRemote ? ref.baseUrl : nil
-        return Self.extractList(from: data).compactMap { dict in
+        let list: [Artist] = Self.extractList(from: data).compactMap { dict in
             guard let id = Self.intValue(dict["id"]) else { return nil }
             let title = Self.firstString(dict, ["title", "name"]) ?? ""
             let art = Self.absoluteFor(originBase: originBase, url: Self.firstString(dict, ["thumb_url", "poster_url"]))
@@ -642,6 +700,16 @@ actor ShyniApi {
                 metadataCode: dict["metadata_code"] as? String
             )
         }
+        artistsCache[key] = (Date().timeIntervalSince1970, list)
+        if !list.isEmpty {
+            let url = Self.libraryCacheURL(kind: "artists", key: key)
+            Task.detached(priority: .utility) {
+                if let enc = try? JSONEncoder().encode(list) {
+                    try? enc.write(to: url, options: .atomic)
+                }
+            }
+        }
+        return list
     }
 
     func fetchArtistInfo(ref: LibRef, artistId: Int) async throws -> ArtistInfo {
