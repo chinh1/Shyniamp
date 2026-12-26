@@ -294,14 +294,18 @@ struct TracksView: View {
                 .animation(.easeInOut(duration: 0.45), value: heroImage.map { ObjectIdentifier($0) })
 
                 if let img = heroImage {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
+                    Color.clear
                         .frame(height: 580)
                         .frame(maxWidth: .infinity)
-                        .saturation(colorScheme == .dark ? 1.35 : 1.15)
-                        .blur(radius: 58)
-                        .opacity(colorScheme == .dark ? 0.38 : 0.28)
+                        .overlay {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .saturation(colorScheme == .dark ? 1.35 : 1.15)
+                                .blur(radius: 58)
+                                .opacity(colorScheme == .dark ? 0.38 : 0.28)
+                        }
+                        .clipped()
                         .mask(
                             LinearGradient(
                                 stops: [
@@ -313,7 +317,6 @@ struct TracksView: View {
                                 endPoint: .bottom
                             )
                         )
-                        .clipped()
                         .ignoresSafeArea(edges: .top)
                         .allowsHitTesting(false)
                         .transition(.opacity)

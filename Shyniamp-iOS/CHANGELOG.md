@@ -1,5 +1,10 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Fix Album Page Horizontal Clipping)
+- **앨범 페이지 좌우 목록 잘림 버그 즉시 수정!**
+  - #27에서 키운 블러 배경 이미지(`height: 580` + `.scaledToFill()`)가 `ZStack` 폭을 `580pt`로 늘려 트랙 리스트·설명이 양옆으로 잘리던 문제 → `Color.clear.overlay { ... }.clipped()`로 화면 폭 고정!
+  - 따뜻한 풀스크린 앨범 컬러 배경 & `274pt` 대형 커버 비율은 그대로 유지!
+
 ## v1.0.7m-ios (Full-Screen Rich Apple Music Album Backdrop)
 - **앨범 · 재생목록 페이지 배경색 애플 뮤직처럼 화면 끝까지 진하고 풍부하게 적용!**
   - 기존 상단 `620pt`에서 기본 배경색으로 끊기던 그라데이션 → **전체 화면(트랙 리스트·하단까지)** 이어지도록 확장
