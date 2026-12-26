@@ -1560,6 +1560,15 @@ private struct DualSeekBar: View {
             )
         }
         .frame(height: waveform != nil ? 38 : 26)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("재생 위치")
+        .accessibilityValue("\(formatDurationMs(currentMs)) / \(formatDurationMs(durationMs))")
+        .accessibilityAdjustableAction { direction in
+            guard durationMs > 0 else { return }
+            let delta: Int64 = direction == .increment ? 10_000 : -10_000
+            let next = max(0, min(durationMs, currentMs + delta))
+            onEditingChanged(false, next)
+        }
     }
 }
 
@@ -1717,6 +1726,15 @@ private struct AppleMusicSeekBar: View {
             )
         }
         .frame(height: 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("재생 위치")
+        .accessibilityValue("\(formatDurationMs(currentMs)) / \(formatDurationMs(durationMs))")
+        .accessibilityAdjustableAction { direction in
+            guard durationMs > 0 else { return }
+            let delta: Int64 = direction == .increment ? 10_000 : -10_000
+            let next = max(0, min(durationMs, currentMs + delta))
+            onEditingChanged(false, next)
+        }
     }
 }
 

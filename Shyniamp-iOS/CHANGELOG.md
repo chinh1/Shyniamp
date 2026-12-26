@@ -1,5 +1,20 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Security & Stability Hardening)
+- **보안 강화: 서버 비밀번호 iOS Keychain 저장 + 자동 마이그레이션**
+  - 기존 `UserDefaults` 평문 JSON에 저장되던 비밀번호를 **iOS Keychain**으로 자동 이전 (재로그인 없이 그대로 유지!)
+  - 서버 입력 시 `http://` 주소면 HTTPS 권장 안내 표시 (사설/로컬 IP 연결은 그대로 허용)
+- **재생 타임아웃 취소 수정**
+  - 60초 버퍼링 타임아웃 시 진행 중인 `loadTask`도 즉시 취소해 에러 후 뒤늦게 재생되는 현상 방지
+- **다운로드 삭제 안정성 & 원자적 `manifest.json` 저장**
+  - 진행 중 삭제 시 실행 중인 `Task` 즉시 취소 + 모든 대기 지점 후 삭제 여부 재확인으로 좀비 재생성 방지
+  - `manifest.json` 선삭제 대신 `data.write(options: .atomic)`으로 OS 원자적 교체
+- **검색 최신 응답 보장 & 오류 안내**
+  - 이전 검색 자동 취소 + 세대 번호 체크로 늦게 온 응답이 새 결과를 덮어쓰는 버그 수정 + 라이브러리별 검색 실패 표시
+- **LRCLIB 일시 오류 7일 캐시 방지**
+  - 실제 미존재(404 / 정상 빈 응답)만 7일 캐시하고, 타임아웃·429·5xx 일시 오류는 캐시하지 않음
+- **시크바 VoiceOver 접근성 지원** — 기본/가사 화면 재생 바 모두 현재 위치 읽기 및 ±10초 탐색 동작 추가
+
 ## v1.0.7m-ios (Fix Album Page Horizontal Clipping)
 - **앨범 페이지 좌우 목록 잘림 버그 즉시 수정!**
   - #27에서 키운 블러 배경 이미지(`height: 580` + `.scaledToFill()`)가 `ZStack` 폭을 `580pt`로 늘려 트랙 리스트·설명이 양옆으로 잘리던 문제 → `Color.clear.overlay { ... }.clipped()`로 화면 폭 고정!

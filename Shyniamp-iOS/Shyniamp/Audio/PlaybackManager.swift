@@ -666,7 +666,7 @@ final class PlaybackManager {
                 if Task.isCancelled { return }
 
                 await MainActor.run {
-                    if self.currentItem?.uid == item.uid {
+                    if !Task.isCancelled && self.currentItem?.uid == item.uid {
                         self.playDownloadedOrCached(url: destURL, item: item, seekMs: seekMs, autoPlay: autoPlay)
                         self.reportTrackStarted()
                     }
@@ -1092,6 +1092,8 @@ final class PlaybackManager {
     private func onTick() {
         // Buffer timeout check (60s)
         if isBuffering, let started = bufferStartedAt, Date().timeIntervalSince1970 - started > Self.bufferTimeoutSec {
+            loadTask?.cancel()
+            loadTask = nil
             isBuffering = false
             isPlaying = false
             bufferStartedAt = nil

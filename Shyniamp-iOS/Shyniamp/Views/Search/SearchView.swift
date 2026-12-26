@@ -8,6 +8,9 @@ struct SearchView: View {
     @State private var loading = false
     @State private var hasSearched = false
     @State private var errorMsg: String? = nil
+    @State private var partialNotice: String? = nil
+    @State private var searchTask: Task<Void, Never>? = nil
+    @State private var searchGen = 0
     @State private var showFilterSheet = false
     @State private var sortMode: String = PrefsStore.shared.searchSort()
     @State private var kindsMask: Int = PrefsStore.shared.searchKindsMask
@@ -31,7 +34,12 @@ struct SearchView: View {
                     if !query.isEmpty {
                         Button {
                             query = ""
+                            searchTask?.cancel()
+                            searchGen += 1
+                            loading = false
                             hasSearched = false
+                            errorMsg = nil
+                            partialNotice = nil
                             hits = []
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -145,6 +153,16 @@ struct SearchView: View {
                         .padding(.vertical, 60)
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
+                        if let notice = partialNotice {
+                            Label(notice, systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                                .padding(.horizontal, 16)
+                        }
                         if !artists.isEmpty {
                             Text("아티스트 (\(artists.count)개)")
                                 .font(.system(size: 17.5, weight: .bold))
@@ -281,32 +299,80 @@ struct SearchView: View {
     private func executeSearch() async {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        searchTask?.cancel()
+        searchGen += 1
+        let myGen = searchGen
         history.addSearchQuery(q)
         hasSearched = true
         loading = true
         errorMsg = nil
-        do {
-            let expand = prefs.searchExpand()
-            if unified {
-                hits = try await ShyniApi.shared.searchGlobal(query: q, kindsMask: kindsMask, expand: expand, sort: sortMode)
-            } else {
-                let libs = try await ShyniApi.shared.fetchLibraries()
-                let excluded = prefs.searchExcludedLibIds()
-                var merged: [SearchHit] = []
-                var seen = Set<String>()
-                for lib in libs where !excluded.contains(lib.federatedId) {
-                    if let res = try? await ShyniApi.shared.searchLibrary(ref: lib.ref, query: q, kindsMask: kindsMask, expand: expand, sort: sortMode) {
-                        for h in res where !seen.contains(h.id) {
-                            seen.insert(h.id)
-                            merged.append(h)
+        partialNotice = nil
+
+        let currentUnified = unified
+        let currentKinds = kindsMask
+        let currentSort = sortMode
+        let expand = prefs.searchExpand()
+        let excluded = prefs.searchExcludedLibIds()
+
+        let task = Task {
+            do {
+                if currentUnified {
+                    let result = try await ShyniApi.shared.searchGlobal(query: q, kindsMask: currentKinds, expand: expand, sort: currentSort)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard self.searchGen == myGen else { return }
+                        self.hits = result
+                        self.loading = false
+                    }
+                } else {
+                    let libs = try await ShyniApi.shared.fetchLibraries()
+                    let targets = libs.filter { !excluded.contains($0.federatedId) }
+                    var merged: [SearchHit] = []
+                    var seen = Set<String>()
+                    var okCount = 0
+                    var failCount = 0
+                    for lib in targets {
+                        if Task.isCancelled { return }
+                        do {
+                            let res = try await ShyniApi.shared.searchLibrary(ref: lib.ref, query: q, kindsMask: currentKinds, expand: expand, sort: currentSort)
+                            okCount += 1
+                            for h in res where !seen.contains(h.id) {
+                                seen.insert(h.id)
+                                merged.append(h)
+                            }
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            failCount += 1
                         }
                     }
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard self.searchGen == myGen else { return }
+                        if !targets.isEmpty && okCount == 0 && failCount > 0 {
+                            self.hits = []
+                            self.errorMsg = "검색에 실패했습니다. 네트워크 상태를 확인해 주세요."
+                        } else {
+                            self.hits = merged
+                            if failCount > 0 {
+                                self.partialNotice = "일부 라이브러리(\(failCount)곳) 검색에 실패했습니다."
+                            }
+                        }
+                        self.loading = false
+                    }
                 }
-                hits = merged
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard self.searchGen == myGen else { return }
+                    self.errorMsg = AppErrors.friendly(error)
+                    self.loading = false
+                }
             }
-        } catch {
-            errorMsg = AppErrors.friendly(error)
         }
-        loading = false
+        searchTask = task
+        await task.value
     }
 }

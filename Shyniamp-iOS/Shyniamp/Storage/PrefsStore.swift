@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Network
 import CryptoKit
+import Security
 import UIKit
 
 @Observable
@@ -195,10 +196,31 @@ final class PrefsStore {
         }
         deviceName = UIDevice.current.name.isEmpty ? "shyniamp-ios" : UIDevice.current.name
 
-        // Load servers
+        // Load servers & automatically migrate any legacy UserDefaults passwords into Keychain
         if let raw = defaults.string(forKey: "servers"),
            let data = raw.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode([ServerProfile].self, from: data) {
+           var decoded = try? JSONDecoder().decode([ServerProfile].self, from: data) {
+            var migratedLegacyPassword = false
+            for i in decoded.indices {
+                let acct = Self.keychainAccountStatic(url: decoded[i].trimmedURL, username: decoded[i].username)
+                if !decoded[i].password.isEmpty {
+                    KeychainStore.set(decoded[i].password, account: acct)
+                    migratedLegacyPassword = true
+                } else if let stored = KeychainStore.get(account: acct) {
+                    decoded[i].password = stored
+                }
+            }
+            if migratedLegacyPassword {
+                let sanitized = decoded.map { srv -> ServerProfile in
+                    var copy = srv
+                    copy.password = ""
+                    return copy
+                }
+                if let cleanData = try? JSONEncoder().encode(sanitized),
+                   let cleanRaw = String(data: cleanData, encoding: .utf8) {
+                    defaults.set(cleanRaw, forKey: "servers")
+                }
+            }
             servers = decoded
         } else {
             servers = []
@@ -302,10 +324,32 @@ final class PrefsStore {
         DispatchQueue.main.async { self.dataRevision += 1 }
     }
 
-    // MARK: Server management
+    // MARK: Server management (passwords stored in iOS Keychain)
+
+    private func keychainAccount(url: String, username: String) -> String {
+        let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .lowercased()
+        let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digest = SHA256.hash(data: Data("\(cleanUrl)\n\(cleanUser)".utf8))
+        return "srv_" + digest.map { String(format: "%02x", $0) }.joined()
+    }
 
     private func saveServers() {
-        if let data = try? JSONEncoder().encode(servers),
+        var sanitized: [ServerProfile] = []
+        sanitized.reserveCapacity(servers.count)
+        for srv in servers {
+            let acct = keychainAccount(url: srv.trimmedURL, username: srv.username)
+            if srv.password.isEmpty {
+                KeychainStore.delete(account: acct)
+            } else {
+                KeychainStore.set(srv.password, account: acct)
+            }
+            var copy = srv
+            copy.password = ""
+            sanitized.append(copy)
+        }
+        if let data = try? JSONEncoder().encode(sanitized),
            let raw = String(data: data, encoding: .utf8) {
             defaults.set(raw, forKey: "servers")
         }
@@ -322,16 +366,23 @@ final class PrefsStore {
 
     func updateServer(at index: Int, with profile: ServerProfile) {
         guard servers.indices.contains(index) else { return }
+        let old = servers[index]
         var cleaned = profile
         cleaned.url = profile.trimmedURL
         cleaned.username = profile.username.trimmingCharacters(in: .whitespaces)
+        let oldAcct = keychainAccount(url: old.trimmedURL, username: old.username)
+        let newAcct = keychainAccount(url: cleaned.trimmedURL, username: cleaned.username)
+        if oldAcct != newAcct {
+            KeychainStore.delete(account: oldAcct)
+        }
         servers[index] = cleaned
         bumpDataRevision()
     }
 
     func removeServer(at index: Int) {
         guard servers.indices.contains(index) else { return }
-        servers.remove(at: index)
+        let removed = servers.remove(at: index)
+        KeychainStore.delete(account: keychainAccount(url: removed.trimmedURL, username: removed.username))
         activeServerIndex = servers.isEmpty ? 0 : min(activeServerIndex, servers.count - 1)
         bumpDataRevision()
     }
@@ -523,5 +574,61 @@ final class PrefsStore {
             }
         }
         pathMonitor.start(queue: monitorQueue)
+    }
+
+    private static func keychainAccountStatic(url: String, username: String) -> String {
+        let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            .lowercased()
+        let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digest = SHA256.hash(data: Data("\(cleanUrl)\n\(cleanUser)".utf8))
+        return "srv_" + digest.map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Minimal iOS Keychain helper for server credentials (device-only, accessible after first unlock).
+private enum KeychainStore {
+    private static let service = "com.jassmusic.shyniamp.ios.servers"
+
+    static func get(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func set(_ value: String, account: String) {
+        guard let data = value.data(using: .utf8) else { return }
+        let baseQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let attrs: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        let status = SecItemUpdate(baseQuery as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var addQuery = baseQuery
+            attrs.forEach { addQuery[$0.key] = $0.value }
+            SecItemAdd(addQuery as CFDictionary, nil)
+        }
+    }
+
+    static func delete(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 }

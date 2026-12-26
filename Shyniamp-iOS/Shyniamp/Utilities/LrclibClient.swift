@@ -33,6 +33,12 @@ actor LrclibClient {
         self.session = URLSession(configuration: cfg)
     }
 
+    private enum LookupOutcome {
+        case found(String)
+        case notFound
+        case transientError
+    }
+
     /// Looks up synced LRC lyrics matching title, artist, album, and durationMs.
     /// Returns nil quickly on miss or timeout; never throws.
     func fetchSyncedLyrics(title: String, artist: String, album: String, durationMs: Int64) async -> String? {
@@ -51,23 +57,34 @@ actor LrclibClient {
         }
 
         // 1. Exact /api/get lookup (fast, duration-checked)
-        if let exact = await lookupExact(title: cleanTitle, artist: cleanArtist, album: cleanQuery(album), durationSec: Int(durationMs / 1000)) {
-            saveEntry(key: key, entry: CacheEntry(found: true, syncedLyrics: exact, savedAt: Date().timeIntervalSince1970))
-            return exact
+        let exact = await lookupExact(title: cleanTitle, artist: cleanArtist, album: cleanQuery(album), durationSec: Int(durationMs / 1000))
+        if case .found(let lrc) = exact {
+            saveEntry(key: key, entry: CacheEntry(found: true, syncedLyrics: lrc, savedAt: Date().timeIntervalSince1970))
+            return lrc
         }
 
         // 2. Fallback /api/search lookup (picks closest synced match within ±6 seconds)
-        if let searched = await lookupSearch(title: cleanTitle, artist: cleanArtist, durationSec: Int(durationMs / 1000)) {
-            saveEntry(key: key, entry: CacheEntry(found: true, syncedLyrics: searched, savedAt: Date().timeIntervalSince1970))
-            return searched
+        let searched = await lookupSearch(title: cleanTitle, artist: cleanArtist, durationSec: Int(durationMs / 1000))
+        if case .found(let lrc) = searched {
+            saveEntry(key: key, entry: CacheEntry(found: true, syncedLyrics: lrc, savedAt: Date().timeIntervalSince1970))
+            return lrc
         }
 
-        saveEntry(key: key, entry: CacheEntry(found: false, syncedLyrics: nil, savedAt: Date().timeIntervalSince1970))
+        // Cache 7-day miss ONLY when both lookups genuinely returned not-found (never on timeout / 429 / 5xx)
+        let hadTransientError: Bool
+        if case .transientError = exact { hadTransientError = true }
+        else if case .transientError = searched { hadTransientError = true }
+        else { hadTransientError = false }
+
+        if !hadTransientError {
+            saveEntry(key: key, entry: CacheEntry(found: false, syncedLyrics: nil, savedAt: Date().timeIntervalSince1970))
+        }
         return nil
     }
 
-    private func lookupExact(title: String, artist: String, album: String, durationSec: Int) async -> String? {
-        guard !artist.isEmpty, var comps = URLComponents(string: "https://lrclib.net/api/get") else { return nil }
+    private func lookupExact(title: String, artist: String, album: String, durationSec: Int) async -> LookupOutcome {
+        guard !artist.isEmpty else { return .notFound }
+        guard var comps = URLComponents(string: "https://lrclib.net/api/get") else { return .transientError }
         var items: [URLQueryItem] = [
             URLQueryItem(name: "track_name", value: title),
             URLQueryItem(name: "artist_name", value: artist)
@@ -79,36 +96,40 @@ actor LrclibClient {
             items.append(URLQueryItem(name: "duration", value: String(durationSec)))
         }
         comps.queryItems = items
-        guard let url = comps.url else { return nil }
+        guard let url = comps.url else { return .transientError }
 
         do {
             let (data, resp) = try await session.data(from: url)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            guard let http = resp as? HTTPURLResponse else { return .transientError }
+            if http.statusCode == 404 { return .notFound }
+            guard http.statusCode == 200 else { return .transientError }
+            guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let synced = obj["syncedLyrics"] as? String,
                   !LrcParser.parse(synced).isEmpty else {
-                return nil
+                return .notFound
             }
-            return synced
+            return .found(synced)
         } catch {
-            return nil
+            return .transientError
         }
     }
 
-    private func lookupSearch(title: String, artist: String, durationSec: Int) async -> String? {
-        guard var comps = URLComponents(string: "https://lrclib.net/api/search") else { return nil }
+    private func lookupSearch(title: String, artist: String, durationSec: Int) async -> LookupOutcome {
+        guard var comps = URLComponents(string: "https://lrclib.net/api/search") else { return .transientError }
         var items: [URLQueryItem] = [URLQueryItem(name: "track_name", value: title)]
         if !artist.isEmpty {
             items.append(URLQueryItem(name: "artist_name", value: artist))
         }
         comps.queryItems = items
-        guard let url = comps.url else { return nil }
+        guard let url = comps.url else { return .transientError }
 
         do {
             let (data, resp) = try await session.data(from: url)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
-                  let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                return nil
+            guard let http = resp as? HTTPURLResponse else { return .transientError }
+            if http.statusCode == 404 { return .notFound }
+            guard http.statusCode == 200 else { return .transientError }
+            guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return .transientError
             }
 
             var bestSynced: String?
@@ -129,9 +150,9 @@ actor LrclibClient {
                     bestSynced = synced
                 }
             }
-            return bestSynced
+            return bestSynced.map { .found($0) } ?? .notFound
         } catch {
-            return nil
+            return .transientError
         }
     }
 

@@ -15,6 +15,7 @@ final class DownloadManager {
     private let rootDir: URL
     private let sharedDir: URL
     private var cancelledIds: Set<String> = []
+    private var activeTask: Task<Void, Never>? = nil
     private var isWorking = false
     private let workQueue = DispatchQueue(label: "shyniamp.downloads", qos: .utility)
 
@@ -294,6 +295,10 @@ final class DownloadManager {
     func delete(id: String) {
         cancelledIds.insert(id)
         queuedIds.remove(id)
+        if activeCollectionId == id {
+            activeTask?.cancel()
+            activeTask = nil
+        }
         guard let idx = collections.firstIndex(where: { $0.id == id }) else { return }
         let removed = collections.remove(at: idx)
         try? FileManager.default.removeItem(at: collectionDir(id))
@@ -389,9 +394,10 @@ final class DownloadManager {
         queuedIds.remove(nextId)
         activeCollectionId = nextId
 
-        Task {
+        activeTask = Task {
             await runCollection(id: nextId)
             await MainActor.run {
+                self.activeTask = nil
                 self.isWorking = false
                 self.activeCollectionId = nil
                 self.activeProgress = nil
@@ -409,6 +415,10 @@ final class DownloadManager {
         if col.artFileName == nil, let artUrl = col.artworkUrl {
             let coverDest = dir.appendingPathComponent("cover.jpg")
             if await ArtworkCache.shared.downloadToFile(urlString: artUrl, destination: coverDest) {
+                if cancelledIds.contains(id) || Task.isCancelled {
+                    try? FileManager.default.removeItem(at: coverDest)
+                    return
+                }
                 col.artFileName = "cover.jpg"
                 saveAndPublish(col)
             }
@@ -416,14 +426,15 @@ final class DownloadManager {
 
         let total = max(1, col.tracks.count)
         for pass in 0..<3 {
-            if cancelledIds.contains(id) { return }
+            if cancelledIds.contains(id) || Task.isCancelled { return }
             if pass > 0 {
                 let delay: UInt64 = pass == 1 ? 3_000_000_000 : 8_000_000_000
                 try? await Task.sleep(nanoseconds: delay)
+                if cancelledIds.contains(id) || Task.isCancelled { return }
             }
             var allDone = true
             for i in col.tracks.indices {
-                if cancelledIds.contains(id) { return }
+                if cancelledIds.contains(id) || Task.isCancelled { return }
                 if col.tracks[i].done { continue }
                 let t = col.tracks[i]
                 let sharedKey = Self.sha1Short("shared|\(col.serverKey)|\(col.ownerKey ?? "anon")|\(t.identity)")
@@ -439,6 +450,7 @@ final class DownloadManager {
 
                 // Check if already downloaded in shared pool
                 if let existingShared = findSharedFile(key: sharedKey) {
+                    if cancelledIds.contains(id) || Task.isCancelled { return }
                     col.tracks[i].sharedFileName = existingShared.lastPathComponent
                     col.tracks[i].bytes = (try? FileManager.default.attributesOfItem(atPath: existingShared.path)[.size] as? Int64) ?? 0
                     col.tracks[i].done = true
@@ -451,17 +463,30 @@ final class DownloadManager {
                     let ref = LibRef.from(lib: t.lib, originKey: t.originKey)
                     let resolved = try await ShyniApi.shared.resolveStream(ref: ref, itemId: t.itemId, startMs: 0, bitrateOverride: 0)
                     let headers = try await ShyniApi.shared.streamHeaders(for: ref)
+                    if cancelledIds.contains(id) || Task.isCancelled { return }
                     guard let url = URL(string: resolved.url) else { throw ApiException("스트림 주소 오류") }
                     var req = URLRequest(url: url)
                     headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
                     let (tmpURL, resp) = try await ShyniApi.shared.streamDownloadSession().download(for: req)
+                    if cancelledIds.contains(id) || Task.isCancelled {
+                        try? FileManager.default.removeItem(at: tmpURL)
+                        return
+                    }
                     guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                        try? FileManager.default.removeItem(at: tmpURL)
                         throw ApiException("다운로드 실패 (HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0))")
                     }
                     let ext = AudioFileFormatProbe.extFor(codec: t.codec, serverExt: url.pathExtension)
                     let finalURL = sharedAudioURL(key: sharedKey, ext: ext)
                     try? FileManager.default.removeItem(at: finalURL)
                     try FileManager.default.moveItem(at: tmpURL, to: finalURL)
+
+                    if cancelledIds.contains(id) || Task.isCancelled {
+                        if !isSharedFileReferenced(finalURL.lastPathComponent) {
+                            try? FileManager.default.removeItem(at: finalURL)
+                        }
+                        return
+                    }
 
                     let size = (try? FileManager.default.attributesOfItem(atPath: finalURL.path)[.size] as? Int64) ?? 0
                     let spec = AudioFileFormatProbe.probe(url: finalURL)
@@ -474,6 +499,7 @@ final class DownloadManager {
 
                     // Download lyrics
                     if let lyr = try? await ShyniApi.shared.fetchBestLyrics(ref: ref, itemId: t.itemId) {
+                        if cancelledIds.contains(id) || Task.isCancelled { return }
                         let lyrDest = sharedLyricsURL(key: sharedKey)
                         try? lyr.text.write(to: lyrDest, atomically: true, encoding: .utf8)
                         col.tracks[i].sharedLyricsFileName = lyrDest.lastPathComponent
@@ -487,23 +513,37 @@ final class DownloadManager {
                         let artDest = dir.appendingPathComponent(artName)
                         if !FileManager.default.fileExists(atPath: artDest.path) {
                             _ = await ArtworkCache.shared.downloadToFile(urlString: tArt, destination: artDest)
+                            if cancelledIds.contains(id) || Task.isCancelled {
+                                try? FileManager.default.removeItem(at: artDest)
+                                return
+                            }
                         }
                         if FileManager.default.fileExists(atPath: artDest.path) {
                             col.tracks[i].artFileName = artName
                         }
                     }
 
+                    if cancelledIds.contains(id) || Task.isCancelled { return }
                     col.tracks[i].done = true
                     col.tracks[i].error = nil
                     col.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
                     saveAndPublish(col)
                 } catch {
+                    if cancelledIds.contains(id) || Task.isCancelled || (error as NSError).code == NSURLErrorCancelled {
+                        return
+                    }
                     allDone = false
                     col.tracks[i].error = AppErrors.friendly(error)
                     saveAndPublish(col)
                 }
             }
             if allDone { break }
+        }
+    }
+
+    private func isSharedFileReferenced(_ fileName: String) -> Bool {
+        collections.contains { col in
+            col.tracks.contains { $0.sharedFileName == fileName || $0.sharedLyricsFileName == fileName }
         }
     }
 
@@ -519,8 +559,10 @@ final class DownloadManager {
     // MARK: Manifest Persistence
 
     private func saveAndPublish(_ col: DownloadCollection) {
+        guard !cancelledIds.contains(col.id) else { return }
         saveManifest(col)
         DispatchQueue.main.async {
+            guard !self.cancelledIds.contains(col.id) else { return }
             if let idx = self.collections.firstIndex(where: { $0.id == col.id }) {
                 self.collections[idx] = col
             }
@@ -529,20 +571,13 @@ final class DownloadManager {
     }
 
     private func saveManifest(_ col: DownloadCollection) {
+        guard !cancelledIds.contains(col.id) else { return }
         let dir = collectionDir(col.id)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("manifest.json")
-        let tmp = dir.appendingPathComponent("manifest.json.tmp")
         guard let data = try? JSONEncoder().encode(col) else { return }
-        do {
-            try data.write(to: tmp, options: .atomic)
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
-            }
-            try FileManager.default.moveItem(at: tmp, to: url)
-        } catch {
-            try? FileManager.default.removeItem(at: tmp)
-        }
+        // True atomic write (OS-level temp file + rename); never removes old manifest before replacing.
+        try? data.write(to: url, options: .atomic)
     }
 
     private func reloadCollections() {

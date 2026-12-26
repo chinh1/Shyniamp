@@ -375,6 +375,11 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("비밀번호", text: $draftPass)
+                    if draftUrl.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") {
+                        Label("http:// 연결은 비밀번호가 암호화되지 않아 HTTPS 사용을 권장합니다.", systemImage: "exclamationmark.shield")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.orange)
+                    }
                 } header: {
                     Text("서버 정보")
                 }
