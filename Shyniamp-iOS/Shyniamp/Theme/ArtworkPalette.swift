@@ -116,25 +116,25 @@ enum ArtworkPalette {
         return UIColor(red: rSum / count, green: gSum / count, blue: bSum / count, alpha: 1)
     }
 
-    /// Soft Apple Music-style album page wash blending dominant & average artwork tones.
+    /// Full-bleed Apple Music-style album page wash preserving the artwork's true warmth and hue.
     static func albumPageColors(from image: UIImage?, dark: Bool) -> (Color, Color, Color) {
         let dom = extractBase(from: image)
         let avg = extractAverageColor(from: image)
-        let mixed = blend(avg, with: dom, fraction: 0.42)
+        let mixed = blend(avg, with: dom, fraction: 0.52)
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
         mixed.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
 
         if dark {
-            let toned = UIColor(hue: h, saturation: min(0.55, s * 0.90), brightness: max(0.28, min(0.62, v)), alpha: 1)
-            let top = capLuminance(blend(toned, with: .black, fraction: 0.25), maxLum: 0.24)
-            let mid = capLuminance(blend(toned, with: .black, fraction: 0.58), maxLum: 0.14)
-            let bot = capLuminance(blend(toned, with: .black, fraction: 0.85), maxLum: 0.06)
+            let toned = UIColor(hue: h, saturation: min(0.68, max(0.18, s * 1.15)), brightness: max(0.32, min(0.68, v)), alpha: 1)
+            let top = capLuminance(blend(toned, with: .black, fraction: 0.14), maxLum: 0.30)
+            let mid = capLuminance(blend(toned, with: .black, fraction: 0.42), maxLum: 0.20)
+            let bot = capLuminance(blend(toned, with: .black, fraction: 0.70), maxLum: 0.11)
             return (Color(uiColor: top), Color(uiColor: mid), Color(uiColor: bot))
         } else {
-            let soft = UIColor(hue: h, saturation: min(0.32, s * 0.72), brightness: max(0.86, v), alpha: 1)
-            let top = floorLuminance(blend(soft, with: .white, fraction: 0.46), minLum: 0.86)
-            let mid = floorLuminance(blend(soft, with: .white, fraction: 0.68), minLum: 0.92)
-            let bot = floorLuminance(blend(soft, with: .white, fraction: 0.88), minLum: 0.97)
+            let boosted = UIColor(hue: h, saturation: min(0.46, max(0.08, s * 1.18)), brightness: max(0.84, min(0.97, v)), alpha: 1)
+            let top = floorLuminance(blend(boosted, with: .white, fraction: 0.20), minLum: 0.79)
+            let mid = floorLuminance(blend(boosted, with: .white, fraction: 0.38), minLum: 0.85)
+            let bot = floorLuminance(blend(boosted, with: .white, fraction: 0.62), minLum: 0.90)
             return (Color(uiColor: top), Color(uiColor: mid), Color(uiColor: bot))
         }
     }

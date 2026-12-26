@@ -1,5 +1,11 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Full-Screen Rich Apple Music Album Backdrop)
+- **앨범 · 재생목록 페이지 배경색 애플 뮤직처럼 화면 끝까지 진하고 풍부하게 적용!**
+  - 기존 상단 `620pt`에서 기본 배경색으로 끊기던 그라데이션 → **전체 화면(트랙 리스트·하단까지)** 이어지도록 확장
+  - `albumPageColors`의 과도한 흰색 희석 완화(`0.46/0.68/0.88 → 0.20/0.38/0.62`) + 채도·따뜻한 톤 보존 + 상단 블러 글로우 강화(`0.18 → 0.28` 라이트 / `0.28 → 0.38` 다크)
+  - 중앙 앨범 커버 크기 **`248pt → 274pt`**로 애플 뮤직 실제 비율에 맞춤!
+
 ## v1.0.7m-ios (Now Playing Go to Album/Artist & Stronger Paused Cover Bounce)
 - **재생 화면에서 앨범 / 아티스트 바로 이동!**
   - 애플 뮤직 · 스포티파이처럼 재생 화면의 **아티스트명 · 앨범명 탭** → 해당 앨범/가수 페이지로 즉시 이동! (`fetchTrackContext` 연동 + 은은한 `›` 화살표 힌트)

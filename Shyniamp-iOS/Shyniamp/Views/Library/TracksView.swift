@@ -283,31 +283,30 @@ struct TracksView: View {
                 LinearGradient(
                     stops: [
                         .init(color: cols.0, location: 0.0),
-                        .init(color: cols.1, location: 0.42),
-                        .init(color: cols.2, location: 0.72),
-                        .init(color: ShyniTheme.bg, location: 1.0)
+                        .init(color: cols.1, location: 0.46),
+                        .init(color: cols.2, location: 0.82),
+                        .init(color: cols.2, location: 1.0)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 620)
-                .ignoresSafeArea(edges: .top)
+                .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.45), value: heroImage.map { ObjectIdentifier($0) })
 
                 if let img = heroImage {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()
-                        .frame(height: 460)
+                        .frame(height: 580)
                         .frame(maxWidth: .infinity)
-                        .saturation(colorScheme == .dark ? 1.15 : 0.9)
-                        .blur(radius: 62)
-                        .opacity(colorScheme == .dark ? 0.28 : 0.18)
+                        .saturation(colorScheme == .dark ? 1.35 : 1.15)
+                        .blur(radius: 58)
+                        .opacity(colorScheme == .dark ? 0.38 : 0.28)
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.65), location: 0.55),
+                                    .init(color: .black.opacity(0.72), location: 0.52),
                                     .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .top,
@@ -340,8 +339,8 @@ struct TracksView: View {
                     }
                 }
             )
-            .frame(width: 248, height: 248)
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.48 : 0.22), radius: 24, y: 14)
+            .frame(width: 274, height: 274)
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.48 : 0.24), radius: 26, y: 14)
             .padding(.top, 2)
 
             // Centered title / artist / metadata
