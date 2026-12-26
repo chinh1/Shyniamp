@@ -25,6 +25,19 @@ final class PlaybackManager {
     var activeWaveform: [Float]? = nil
     var isUsingLocalEngine: Bool = false
     var showNowPlaying: Bool = false
+    var pendingJump: JumpDestination? = nil
+
+    enum JumpDestination: Equatable, Identifiable {
+        case album(Album)
+        case artist(Artist, LibRef)
+
+        var id: String {
+            switch self {
+            case .album(let a): return "a:\(a.uniqueKey)"
+            case .artist(let ar, _): return "ar:\(ar.uniqueKey)"
+            }
+        }
+    }
     var radioLoading: Bool = false
     var radioError: String? = nil
 

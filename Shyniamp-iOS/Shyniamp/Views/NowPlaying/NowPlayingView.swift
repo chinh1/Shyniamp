@@ -55,6 +55,7 @@ struct NowPlayingView: View {
     @State private var translateTask: Task<Void, Never>? = nil
     @State private var lyricsFromLrclib = false
     @State private var lrclibTask: Task<Void, Never>? = nil
+    @State private var jumpingContext = false
 
     private var isDark: Bool { colorScheme == .dark }
     private var preset: AppThemePreset { ShyniTheme.activePreset }
@@ -210,16 +211,44 @@ struct NowPlayingView: View {
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            Text(item.artist)
-                                .font(.system(size: 17.5, weight: .medium))
-                                .foregroundStyle(colors.artist)
-                                .lineLimit(1)
+                            Button {
+                                jumpToArtist(item: item)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(item.artist)
+                                        .font(.system(size: 17.5, weight: .medium))
+                                        .foregroundStyle(colors.artist)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(colors.artist.opacity(0.55))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(jumpingContext)
 
                             if !item.album.isEmpty {
-                                Text(item.album)
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(colors.album)
-                                    .lineLimit(1)
+                                Button {
+                                    jumpToAlbum(item: item)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(item.album)
+                                            .font(.system(size: 15))
+                                            .foregroundStyle(colors.album)
+                                            .lineLimit(1)
+                                        if jumpingContext {
+                                            ProgressView()
+                                                .controlSize(.mini)
+                                                .tint(colors.album)
+                                        } else {
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(colors.album.opacity(0.55))
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(jumpingContext)
                             }
 
                             // Format / Quality Badge row (theme-accented!)
@@ -594,12 +623,12 @@ struct NowPlayingView: View {
         .id(target.uid)
         .frame(width: size, height: size)
         .shadow(
-            color: .black.opacity((isCurrent && playback.isPlaying) ? 0.42 : 0.24),
-            radius: (isCurrent && playback.isPlaying) ? 26 : 14,
-            y: (isCurrent && playback.isPlaying) ? 16 : 8
+            color: .black.opacity((isCurrent && playback.isPlaying) ? 0.42 : 0.22),
+            radius: (isCurrent && playback.isPlaying) ? 26 : 12,
+            y: (isCurrent && playback.isPlaying) ? 16 : 6
         )
-        .scaleEffect((isCurrent && !playback.isPlaying && abs(swipeOffsetX) < 1) ? 0.90 : 1.0)
-        .animation(.spring(response: 0.40, dampingFraction: 0.78), value: playback.isPlaying)
+        .scaleEffect((isCurrent && !playback.isPlaying && abs(swipeOffsetX) < 1) ? 0.80 : 1.0)
+        .animation(.spring(response: 0.42, dampingFraction: 0.74), value: playback.isPlaying)
     }
 
     @ViewBuilder
@@ -1272,6 +1301,81 @@ struct NowPlayingView: View {
                     self.translationNotice = nil
                 }
             }
+        }
+    }
+
+    private func jumpToAlbum(item: QueueItem) {
+        if let aid = item.albumId, aid > 0 {
+            let alb = Album(
+                lib: item.lib,
+                id: aid,
+                title: item.album.isEmpty ? item.title : item.album,
+                thumbUrl: item.artworkUrl,
+                originKey: item.originKey,
+                artistTitle: item.artist
+            )
+            openJump(.album(alb))
+            return
+        }
+        guard !jumpingContext else { return }
+        jumpingContext = true
+        let ref = LibRef.from(lib: item.lib, originKey: item.originKey)
+        Task {
+            defer { Task { @MainActor in self.jumpingContext = false } }
+            do {
+                let ctx = try await ShyniApi.shared.fetchTrackContext(ref: ref, itemId: item.itemId)
+                guard ctx.albumId > 0 else {
+                    ToastCenter.shared.show("앨범 정보를 찾을 수 없습니다", isError: true)
+                    return
+                }
+                let alb = Album(
+                    lib: item.lib,
+                    id: ctx.albumId,
+                    title: ctx.albumTitle.isEmpty ? item.album : ctx.albumTitle,
+                    thumbUrl: ctx.albumArt ?? item.artworkUrl,
+                    originKey: item.originKey,
+                    artistTitle: ctx.artistName.isEmpty ? item.artist : ctx.artistName
+                )
+                await MainActor.run {
+                    self.openJump(.album(alb))
+                }
+            } catch {
+                ToastCenter.shared.show("앨범 정보를 불러오지 못했습니다", isError: true)
+            }
+        }
+    }
+
+    private func jumpToArtist(item: QueueItem) {
+        guard !jumpingContext else { return }
+        jumpingContext = true
+        let ref = LibRef.from(lib: item.lib, originKey: item.originKey)
+        Task {
+            defer { Task { @MainActor in self.jumpingContext = false } }
+            do {
+                let ctx = try await ShyniApi.shared.fetchTrackContext(ref: ref, itemId: item.itemId)
+                guard ctx.artistId > 0 else {
+                    ToastCenter.shared.show("아티스트 정보를 찾을 수 없습니다", isError: true)
+                    return
+                }
+                let ar = Artist(
+                    lib: item.lib,
+                    id: ctx.artistId,
+                    title: ctx.artistName.isEmpty ? item.artist : ctx.artistName,
+                    originKey: item.originKey
+                )
+                await MainActor.run {
+                    self.openJump(.artist(ar, ref))
+                }
+            } catch {
+                ToastCenter.shared.show("아티스트 정보를 불러오지 못했습니다", isError: true)
+            }
+        }
+    }
+
+    private func openJump(_ dest: PlaybackManager.JumpDestination) {
+        playback.showNowPlaying = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+            playback.pendingJump = dest
         }
     }
 

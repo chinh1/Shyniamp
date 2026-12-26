@@ -1,5 +1,11 @@
 # Shyniamp iOS Changelog
 
+## v1.0.7m-ios (Now Playing Go to Album/Artist & Stronger Paused Cover Bounce)
+- **재생 화면에서 앨범 / 아티스트 바로 이동!**
+  - 애플 뮤직 · 스포티파이처럼 재생 화면의 **아티스트명 · 앨범명 탭** → 해당 앨범/가수 페이지로 즉시 이동! (`fetchTrackContext` 연동 + 은은한 `›` 화살표 힌트)
+- **일시정지 시 앨범 커버 축소 폭 애플 뮤직 스타일로 강화 (`0.90 → 0.80`)**
+  - 멈출 때 쏙 줄어들고 재생할 때 시원하게 커지는 탄력감 강화 + 그림자 강도 자동 연동
+
 ## v1.0.7m-ios (Bottom Inset Fix & Smooth 85k-Album Infinite Scroll)
 - **하단 탭바/미니플레이어에 마지막 줄 · `더 보기` 버튼 가려지던 문제 완벽 수정!**
   - 기존 고정 여백(`68pt` / `138pt`)이 실제 아이폰 홈 인디케이터 포함 높이(`86pt` / `160pt`)보다 짧아 맨 아래 약 `20pt`가 탭바 뒤에 숨던 버그 → 기기 `safeAreaInsets.bottom` 기반 동적 여백으로 수정 (전 화면 적용!)

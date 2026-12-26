@@ -126,6 +126,27 @@ struct MainTabView: View {
             NowPlayingView()
                 .preferredColorScheme(prefs.preferredColorScheme)
         }
+        .sheet(item: $playback.pendingJump) { dest in
+            NavigationStack {
+                Group {
+                    switch dest {
+                    case .album(let alb):
+                        TracksView(mode: .album(alb))
+                    case .artist(let ar, let ref):
+                        ArtistAlbumsView(artist: ar, libraryRef: ref)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("닫기") {
+                            playback.pendingJump = nil
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+            }
+            .preferredColorScheme(prefs.preferredColorScheme)
+        }
         .sheet(isPresented: $showTotpSheet, onDismiss: {
             if let cont = totpContinuation {
                 totpContinuation = nil
