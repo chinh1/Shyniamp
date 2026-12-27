@@ -145,6 +145,7 @@ struct SearchView: View {
                             }
                         }
                         .padding(.top, 14)
+                        .shyniScrollBottomPadding(extra: 20)
                     }
                 } else if hits.isEmpty {
                     Text("검색 결과가 없습니다.")
@@ -207,7 +208,8 @@ struct SearchView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 14)
+                    .padding(.top, 14)
+                    .shyniScrollBottomPadding(extra: 20)
                 }
             }
             .refreshable {

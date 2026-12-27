@@ -42,7 +42,8 @@ struct SectionListView: View {
 
     var body: some View {
         ScrollView {
-            switch kind {
+            Group {
+                switch kind {
             case .recent:
                 if history.recentEntries.isEmpty {
                     empty("최근 재생 기록이 없습니다.")
@@ -130,7 +131,9 @@ struct SectionListView: View {
                     }
                     .padding(16)
                 }
+                }
             }
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle(title)

@@ -66,7 +66,7 @@ struct LibraryBrowseView: View {
                 }
             }
             .padding(.top, 12)
-            .padding(.bottom, 28)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle(library.name)

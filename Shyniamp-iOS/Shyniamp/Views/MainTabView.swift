@@ -101,13 +101,14 @@ struct MainTabView: View {
         ZStack(alignment: .bottom) {
             ShyniTheme.bg.ignoresSafeArea()
 
-            // Active tab content — native safeAreaInset propagates exact real bar height
-            // into every NavigationStack root & pushed ScrollView automatically.
+            // Active tab content — receives exact measured floatingBottomBar height
+            // via EnvironmentValues.shyniBottomInset so every root & pushed ScrollView
+            // reserves real content space above the bar regardless of NavigationStack behavior.
             activeTabContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    floatingBottomBar
-                }
+                .environment(\.shyniBottomInset, bottomBarHeight)
+
+            floatingBottomBar
 
             // Global toast overlay
             if let msg = toast.message {
@@ -150,6 +151,7 @@ struct MainTabView: View {
                     }
                 }
             }
+            .environment(\.shyniBottomInset, 0)
             .preferredColorScheme(prefs.preferredColorScheme)
         }
         .sheet(isPresented: $showTotpSheet, onDismiss: {
@@ -643,4 +645,44 @@ private struct BottomBarHeightKey: PreferenceKey {
         if next > 0 { value = next }
     }
 }
+
+private struct ShyniBottomInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// Measured height of the floating bottom stack (work pill + mini-player + tab bar)
+    /// above the hardware home-indicator safe area.
+    var shyniBottomInset: CGFloat {
+        get { self[ShyniBottomInsetKey.self] }
+        set { self[ShyniBottomInsetKey.self] = newValue }
+    }
+}
+
+struct ShyniBottomSpacer: View {
+    var extra: CGFloat = 20
+    @Environment(\.shyniBottomInset) private var bottomInset
+
+    var body: some View {
+        Color.clear.frame(height: bottomInset + extra)
+    }
+}
+
+private struct ShyniScrollBottomPaddingModifier: ViewModifier {
+    var extra: CGFloat
+    @Environment(\.shyniBottomInset) private var bottomInset
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, bottomInset + extra)
+    }
+}
+
+extension View {
+    /// Reserves real scrollable content space above SleekTabBar / FloatingMiniPlayer
+    /// inside a ScrollView, immune to NavigationStack safeAreaInset quirks.
+    func shyniScrollBottomPadding(extra: CGFloat = 20) -> some View {
+        modifier(ShyniScrollBottomPaddingModifier(extra: extra))
+    }
+}
+
 

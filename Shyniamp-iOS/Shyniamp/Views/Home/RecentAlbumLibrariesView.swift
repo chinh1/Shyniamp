@@ -55,6 +55,12 @@ struct RecentAlbumLibrariesView: View {
                     }
                 }
             }
+            Section {
+                ShyniBottomSpacer(extra: 8)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+            }
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("라이브러리 선택")

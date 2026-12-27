@@ -32,6 +32,12 @@ struct HomeLayoutView: View {
                     PrefsStore.shared.setHomeLayout(entries)
                 }
             }
+            Section {
+                ShyniBottomSpacer(extra: 8)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+            }
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("레이아웃")

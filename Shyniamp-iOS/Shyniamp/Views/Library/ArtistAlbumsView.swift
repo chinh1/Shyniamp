@@ -141,7 +141,8 @@ struct ArtistAlbumsView: View {
                     }
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle(artist.title)

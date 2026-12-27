@@ -46,7 +46,8 @@ struct PreferredArtistsView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle("선호 아티스트")

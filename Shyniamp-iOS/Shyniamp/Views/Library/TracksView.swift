@@ -27,6 +27,7 @@ struct TracksView: View {
     @State private var canReorder = false
     @State private var reorderMode = false
     @State private var showCompactNavBar = false
+    @State private var showNavBackdrop = false
 
     private var title: String {
         switch mode {
@@ -97,6 +98,14 @@ struct TracksView: View {
                         appleMusicHeroHeader
                             .padding(.horizontal, 20)
                             .padding(.top, 4)
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear.preference(
+                                        key: TracksScrollTopKey.self,
+                                        value: geo.frame(in: .named("tracksScroll")).minY
+                                    )
+                                }
+                            )
                     }
 
                     // Multi-select bar
@@ -205,12 +214,21 @@ struct TracksView: View {
                         .padding(.top, 4)
                     }
                 }
-                .padding(.bottom, 32)
+                .shyniScrollBottomPadding(extra: 20)
             }
             .coordinateSpace(name: "tracksScroll")
+            .onPreferenceChange(TracksScrollTopKey.self) { minY in
+                guard !isLikedMode else { return }
+                let shouldBlur = minY < -10
+                if shouldBlur != showNavBackdrop {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        showNavBackdrop = shouldBlur
+                    }
+                }
+            }
             .onPreferenceChange(TracksHeroTitleBottomKey.self) { maxY in
                 guard !isLikedMode else { return }
-                let shouldShow = maxY < 16
+                let shouldShow = maxY < 110
                 if shouldShow != showCompactNavBar {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         showCompactNavBar = shouldShow
@@ -220,7 +238,7 @@ struct TracksView: View {
         }
         .navigationTitle(isLikedMode ? "좋아요" : (showCompactNavBar ? title : ""))
         .navigationBarTitleDisplayMode(isLikedMode ? .large : .inline)
-        .toolbarBackground(isLikedMode ? .automatic : (showCompactNavBar ? .visible : .hidden), for: .navigationBar)
+        .toolbarBackground(isLikedMode ? .automatic : ((showNavBackdrop || showCompactNavBar) ? .visible : .hidden), for: .navigationBar)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -370,7 +388,7 @@ struct TracksView: View {
                         GeometryReader { geo in
                             Color.clear.preference(
                                 key: TracksHeroTitleBottomKey.self,
-                                value: geo.frame(in: .named("tracksScroll")).maxY
+                                value: geo.frame(in: .global).maxY
                             )
                         }
                     )
@@ -693,4 +711,12 @@ private struct TracksHeroTitleBottomKey: PreferenceKey {
         value = nextValue()
     }
 }
+
+private struct TracksScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 

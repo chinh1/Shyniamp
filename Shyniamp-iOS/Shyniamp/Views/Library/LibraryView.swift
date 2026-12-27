@@ -103,7 +103,7 @@ struct LibraryView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .shyniScrollBottomPadding(extra: 20)
             }
         }
         .background(ShyniTheme.bg)

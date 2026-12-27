@@ -332,6 +332,13 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .listRowBackground(Color.clear)
             }
+
+            Section {
+                ShyniBottomSpacer(extra: 8)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+            }
         }
         .scrollContentBackground(.hidden)
         .background(ShyniTheme.bg)

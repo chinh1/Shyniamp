@@ -103,7 +103,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.bottom, 24)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .overlay(alignment: .top) {

@@ -67,7 +67,8 @@ struct DownloadsView: View {
                     .padding(.horizontal, 16)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle("다운로드")
@@ -211,7 +212,8 @@ struct DownloadArtistView: View {
                     albumGroupSection(group)
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle(collection.title)
@@ -293,7 +295,8 @@ struct DownloadDetailView: View {
                     }
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            .shyniScrollBottomPadding(extra: 20)
         }
         .background(ShyniTheme.bg)
         .navigationTitle(collection.title)
