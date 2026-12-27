@@ -26,6 +26,7 @@ struct TracksView: View {
     @State private var showCoverPick = false
     @State private var canReorder = false
     @State private var reorderMode = false
+    @State private var showCompactNavBar = false
 
     private var title: String {
         switch mode {
@@ -204,12 +205,23 @@ struct TracksView: View {
                         .padding(.top, 4)
                     }
                 }
-                .padding(.bottom, 28)
+                .padding(.bottom, 32)
+            }
+            .coordinateSpace(name: "tracksScroll")
+            .onPreferenceChange(TracksHeroTitleBottomKey.self) { maxY in
+                guard !isLikedMode else { return }
+                let shouldShow = maxY < 16
+                if shouldShow != showCompactNavBar {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        showCompactNavBar = shouldShow
+                    }
+                }
             }
         }
-        .navigationTitle(isLikedMode ? "좋아요" : "")
+        .navigationTitle(isLikedMode ? "좋아요" : (showCompactNavBar ? title : ""))
         .navigationBarTitleDisplayMode(isLikedMode ? .large : .inline)
-        .toolbarBackground(isLikedMode ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground(isLikedMode ? .automatic : (showCompactNavBar ? .visible : .hidden), for: .navigationBar)
+        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
@@ -354,6 +366,14 @@ struct TracksView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .padding(.horizontal, 8)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: TracksHeroTitleBottomKey.self,
+                                value: geo.frame(in: .named("tracksScroll")).maxY
+                            )
+                        }
+                    )
 
                 if case .album(let alb) = mode {
                     let artistName = albumDetail?.artistName ?? alb.artistTitle ?? ""
@@ -666,3 +686,11 @@ struct TracksView: View {
         }
     }
 }
+
+private struct TracksHeroTitleBottomKey: PreferenceKey {
+    static var defaultValue: CGFloat = 999
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+

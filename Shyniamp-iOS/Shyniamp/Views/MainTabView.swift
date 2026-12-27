@@ -48,65 +48,66 @@ struct MainTabView: View {
     @State private var showTotpSheet = false
     @State private var totpContinuation: CheckedContinuation<String?, Never>?
 
-    private var safeBottomInset: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-        return max(10, scene?.keyWindow?.safeAreaInsets.bottom ?? 18)
+    @State private var bottomBarHeight: CGFloat = 56
+
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch selectedTab {
+        case .home:
+            NavigationStack { HomeView(onOpenSettings: { selectedTab = .settings }) }
+        case .library:
+            NavigationStack { LibraryView() }
+        case .search:
+            NavigationStack { SearchView() }
+        case .liked:
+            NavigationStack { TracksView(mode: .liked) }
+        case .downloads:
+            NavigationStack { DownloadsView() }
+        case .settings:
+            NavigationStack { SettingsView() }
+        }
     }
 
-    private var bottomOverlayInset: CGFloat {
-        let tabBarH: CGFloat = 52 + safeBottomInset
-        let miniH: CGFloat = playback.currentItem != nil ? 76 : 0
-        return tabBarH + miniH + 4
+    private var floatingBottomBar: some View {
+        VStack(spacing: 8) {
+            if let label = work.runningLabel ?? work.lastNotice {
+                PlaylistWorkPill(
+                    label: label,
+                    queuedCount: work.queuedCount,
+                    isRunning: work.runningLabel != nil,
+                    isSuccess: work.lastNoticeSuccess
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            if let item = playback.currentItem {
+                FloatingMiniPlayer(item: item)
+                    .padding(.horizontal, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            SleekTabBar(selected: $selectedTab)
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: BottomBarHeightKey.self, value: geo.size.height)
+            }
+        )
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: playback.currentItem != nil)
+        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: work.runningLabel)
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             ShyniTheme.bg.ignoresSafeArea()
 
-            // Active tab content
-            Group {
-                switch selectedTab {
-                case .home:
-                    NavigationStack { HomeView(onOpenSettings: { selectedTab = .settings }) }
-                case .library:
-                    NavigationStack { LibraryView() }
-                case .search:
-                    NavigationStack { SearchView() }
-                case .liked:
-                    NavigationStack { TracksView(mode: .liked) }
-                case .downloads:
-                    NavigationStack { DownloadsView() }
-                case .settings:
-                    NavigationStack { SettingsView() }
+            // Active tab content — native safeAreaInset propagates exact real bar height
+            // into every NavigationStack root & pushed ScrollView automatically.
+            activeTabContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    floatingBottomBar
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: bottomOverlayInset)
-            }
-
-            // Bottom floating stack: Playlist work pill + Glass Mini-Player + Tab Bar
-            VStack(spacing: 8) {
-                if let label = work.runningLabel ?? work.lastNotice {
-                    PlaylistWorkPill(
-                        label: label,
-                        queuedCount: work.queuedCount,
-                        isRunning: work.runningLabel != nil,
-                        isSuccess: work.lastNoticeSuccess
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                if let item = playback.currentItem {
-                    FloatingMiniPlayer(item: item)
-                        .padding(.horizontal, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                SleekTabBar(selected: $selectedTab)
-            }
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: playback.currentItem != nil)
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: work.runningLabel)
 
             // Global toast overlay
             if let msg = toast.message {
@@ -114,14 +115,18 @@ struct MainTabView: View {
                     Spacer()
                     ToastBannerView(message: msg, isError: toast.isError)
                         .padding(.horizontal, 20)
-                        .padding(.bottom, bottomOverlayInset + 14)
+                        .padding(.bottom, bottomBarHeight + 14)
                 }
                 .allowsHitTesting(false)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(20)
             }
         }
-        .ignoresSafeArea(edges: .bottom)
+        .onPreferenceChange(BottomBarHeightKey.self) { h in
+            if h > 0, abs(h - bottomBarHeight) > 0.5 {
+                bottomBarHeight = h
+            }
+        }
         .fullScreenCover(isPresented: $playback.showNowPlaying) {
             NowPlayingView()
                 .preferredColorScheme(prefs.preferredColorScheme)
@@ -229,19 +234,14 @@ private struct SleekTabBar: View {
                     .accessibilityLabel(tab.label)
                 }
             }
-            .padding(.bottom, safeBottomInset)
         }
         .background {
             ZStack {
                 Rectangle().fill(.regularMaterial)
                 Rectangle().fill(ShyniTheme.bg.opacity(colorScheme == .dark ? 0.84 : 0.88))
             }
+            .ignoresSafeArea(edges: .bottom)
         }
-    }
-
-    private var safeBottomInset: CGFloat {
-        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-        return max(10, scene?.keyWindow?.safeAreaInsets.bottom ?? 18)
     }
 
     private func popActiveNavToRoot() {
@@ -635,3 +635,12 @@ private struct TotpPromptSheet: View {
         .background(ShyniTheme.bg)
     }
 }
+
+private struct BottomBarHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
