@@ -14,6 +14,7 @@ import UIKit
 struct NowPlayingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var playback = PlaybackManager.shared
     @State private var prefs = PrefsStore.shared
@@ -357,8 +358,10 @@ struct NowPlayingView: View {
                                         .font(.system(size: 30, weight: .medium))
                                         .foregroundStyle(colors.title)
                                         .frame(width: 56, height: 56)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("이전 곡")
 
                                 Spacer()
 
@@ -381,6 +384,7 @@ struct NowPlayingView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(playback.isPlaying ? "일시정지" : "재생")
 
                                 Spacer()
 
@@ -391,9 +395,11 @@ struct NowPlayingView: View {
                                         .font(.system(size: 30, weight: .medium))
                                         .foregroundStyle(colors.title.opacity(playback.hasNext ? 1 : 0.35))
                                         .frame(width: 56, height: 56)
+                                        .contentShape(Rectangle())
                                 }
                                 .disabled(!playback.hasNext)
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("다음 곡")
 
                                 Spacer()
 
@@ -761,11 +767,14 @@ struct NowPlayingView: View {
                         Image(systemName: liked ? "heart.fill" : "heart")
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(liked ? Color.white : Color.white.opacity(0.75))
-                            .scaleEffect(likeBounce ? 1.3 : 1.0)
+                            .scaleEffect(likeBounce && !reduceMotion ? 1.3 : 1.0)
                             .frame(width: 36, height: 36)
                             .background(Color.white.opacity(0.14), in: Circle())
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(liked ? "좋아요 취소" : "좋아요")
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 10)
@@ -940,7 +949,7 @@ struct NowPlayingView: View {
                     } else {
                         VStack(spacing: 14) {
                             Image(systemName: "quote.bubble")
-                                .font(.system(size: 36, weight: .light))
+                                .font(.system(size: 36, weight: .regular))
                                 .foregroundStyle(Color.white.opacity(0.42))
                             Text(lyricsUnavailable ? "가사가 없습니다" : "가사를 불러오지 못했습니다")
                                 .font(.system(size: 17, weight: .semibold))
@@ -1029,8 +1038,10 @@ struct NowPlayingView: View {
                             .font(.system(size: 28, weight: .medium))
                             .foregroundStyle(.white)
                             .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("이전 곡")
 
                     Button {
                         playback.togglePlayPause()
@@ -1046,8 +1057,10 @@ struct NowPlayingView: View {
                                 .offset(x: playback.isPlaying ? 0 : 2)
                         }
                         .frame(width: 58, height: 58)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(playback.isPlaying ? "일시정지" : "재생")
 
                     Button {
                         playback.next(manual: true)
@@ -1056,9 +1069,11 @@ struct NowPlayingView: View {
                             .font(.system(size: 28, weight: .medium))
                             .foregroundStyle(Color.white.opacity(playback.hasNext ? 1 : 0.35))
                             .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
                     }
                     .disabled(!playback.hasNext)
                     .buttonStyle(.plain)
+                    .accessibilityLabel("다음 곡")
                 }
                 .padding(.top, 2)
 
@@ -1078,13 +1093,14 @@ struct NowPlayingView: View {
                                     .foregroundStyle(prefs.lyricsTranslateOn ? .white : Color.white.opacity(translationAlreadyKorean ? 0.38 : 0.78))
                             }
                         }
-                        .frame(width: 42, height: 34)
+                        .frame(width: 44, height: 44)
                         .background(
                             (prefs.lyricsTranslateOn && !translationAlreadyKorean) || translationLoading
                                 ? Color.white.opacity(0.28)
                                 : .clear,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
+                        .contentShape(Rectangle())
                     }
                     .disabled(lyricsLoading || (lyricsLines.isEmpty && (lyricsRaw.map { !LrcParser.hasWords($0) } ?? true)))
                     .opacity(lyricsLoading || (lyricsLines.isEmpty && (lyricsRaw.map { !LrcParser.hasWords($0) } ?? true)) ? 0.35 : 1.0)
@@ -1102,11 +1118,12 @@ struct NowPlayingView: View {
                         Image(systemName: "text.alignleft")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(prefs.lyricsStaticMode ? .white : Color.white.opacity(0.76))
-                            .frame(width: 42, height: 34)
+                            .frame(width: 44, height: 44)
                             .background(
                                 prefs.lyricsStaticMode ? Color.white.opacity(0.28) : .clear,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                             )
+                            .contentShape(Rectangle())
                     }
                     .disabled(lyricsLines.isEmpty)
                     .opacity(lyricsLines.isEmpty ? 0.32 : 1.0)
@@ -1121,32 +1138,37 @@ struct NowPlayingView: View {
                         Image(systemName: "slider.vertical.3")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(eq.enabled ? .white : Color.white.opacity(0.72))
-                            .frame(width: 42, height: 34)
+                            .frame(width: 44, height: 44)
                             .background(eq.enabled ? Color.white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
+                    .accessibilityLabel("이퀄라이저")
 
                     AirPlayButton(tintColor: UIColor.white.withAlphaComponent(0.78))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+                        .frame(height: 44)
+                        .accessibilityLabel("오디오 출력 장치 선택")
 
                     Button {
                         Haptics.selection()
                         lyricsResumeTask?.cancel()
                         isUserScrollingLyrics = false
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
+                        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.88)) {
                             showLyrics = false
                         }
                     } label: {
                         Image(systemName: "quote.bubble.fill")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 42, height: 34)
+                            .frame(width: 44, height: 44)
                             .background(Color.white.opacity(0.28), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
+                    .accessibilityLabel("가사 닫기")
                 }
                 .padding(.horizontal, 26)
                 .padding(.top, 2)

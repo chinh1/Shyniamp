@@ -138,7 +138,12 @@ struct TracksView: View {
                             Button {
                                 selectionMode = false
                                 selectedIds.removeAll()
-                            } label: { Image(systemName: "xmark") }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .frame(minWidth: 32, minHeight: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("선택 모드 닫기")
                         }
                         .padding(12)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -280,7 +285,10 @@ struct TracksView: View {
                         .overlay(
                             Circle().strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.14 : 0.45), lineWidth: 0.6)
                         )
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("더 보기")
             }
         }
         .sheet(isPresented: Binding(get: { pickerTracks != nil }, set: { if !$0 { pickerTracks = nil } })) {

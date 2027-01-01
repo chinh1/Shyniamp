@@ -158,6 +158,7 @@ struct SectionListView: View {
                             } label: { Label("위치 편집", systemImage: "arrow.up.arrow.down") }
                         }
                     } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("재생목록 추가 및 편집")
                 }
                 if case .recent = kind, !history.recentEntries.isEmpty {
                     Button("전체 삭제") { showClearConfirm = true }
@@ -166,6 +167,7 @@ struct SectionListView: View {
                 Button {
                     showCardSize = true
                 } label: { Image(systemName: "square.grid.2x2") }
+                .accessibilityLabel("카드 크기 조정")
                 .popover(isPresented: $showCardSize) {
                     CardSizePopoverView(columns: $prefs.cardColumnsHome)
                         .presentationCompactAdaptation(.popover)

@@ -49,6 +49,7 @@ struct MainTabView: View {
     @State private var totpContinuation: CheckedContinuation<String?, Never>?
 
     @State private var bottomBarHeight: CGFloat = 56
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @ViewBuilder
     private var activeTabContent: some View {
@@ -93,8 +94,8 @@ struct MainTabView: View {
                 Color.clear.preference(key: BottomBarHeightKey.self, value: geo.size.height)
             }
         )
-        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: playback.currentItem != nil)
-        .animation(.spring(response: 0.32, dampingFraction: 0.85), value: work.runningLabel)
+        .animation(reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.32, dampingFraction: 0.85), value: playback.currentItem != nil)
+        .animation(reduceMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.32, dampingFraction: 0.85), value: work.runningLabel)
     }
 
     var body: some View {
@@ -121,6 +122,11 @@ struct MainTabView: View {
                 .allowsHitTesting(false)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .zIndex(20)
+            }
+        }
+        .onChange(of: toast.message) { _, msg in
+            if let msg, !msg.isEmpty {
+                UIAccessibility.post(notification: .announcement, argument: msg)
             }
         }
         .onPreferenceChange(BottomBarHeightKey.self) { h in
@@ -395,9 +401,11 @@ private struct FloatingMiniPlayer: View {
                             .font(.system(size: 18.5, weight: .semibold))
                             .foregroundStyle(ShyniTheme.text)
                     }
-                    .frame(width: 34, height: 40)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(playback.isPlaying ? "일시정지" : "재생")
 
                 // Next track
                 Button {
@@ -406,10 +414,12 @@ private struct FloatingMiniPlayer: View {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text.opacity(playback.hasNext ? 1 : 0.32))
-                        .frame(width: 32, height: 40)
+                        .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(!playback.hasNext)
                 .buttonStyle(.plain)
+                .accessibilityLabel("다음 곡")
 
                 // Dismiss mini-player (stop & clear)
                 Button {
@@ -419,8 +429,9 @@ private struct FloatingMiniPlayer: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(ShyniTheme.text2.opacity(0.78))
-                        .frame(width: 26, height: 40)
+                        .foregroundStyle(ShyniTheme.text2.opacity(0.85))
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("플레이어 닫기")

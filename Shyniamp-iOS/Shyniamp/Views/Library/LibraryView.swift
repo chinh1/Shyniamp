@@ -113,6 +113,7 @@ struct LibraryView: View {
                 Button {
                     showCardSize = true
                 } label: { Image(systemName: "square.grid.2x2") }
+                .accessibilityLabel("카드 크기 조정")
                 .popover(isPresented: $showCardSize) {
                     CardSizePopoverView(columns: $prefs.cardColumnsAlbum)
                         .presentationCompactAdaptation(.popover)

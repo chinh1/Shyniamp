@@ -58,9 +58,11 @@ struct HomeView: View {
                         Image(systemName: "square.grid.2x2")
                             .font(.system(size: 19.5, weight: .medium))
                             .foregroundStyle(ShyniTheme.text)
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                             .background(ShyniTheme.card, in: Circle())
+                            .contentShape(Circle())
                     }
+                    .accessibilityLabel("카드 크기 조정")
                     .popover(isPresented: $showCardSize) {
                         CardSizePopoverView(columns: $prefs.cardColumnsHome)
                             .presentationCompactAdaptation(.popover)

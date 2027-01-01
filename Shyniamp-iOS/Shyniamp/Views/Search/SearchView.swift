@@ -44,7 +44,10 @@ struct SearchView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(ShyniTheme.text2)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("검색어 지우기")
                     }
                 }
                 .padding(.horizontal, 12)
@@ -133,7 +136,10 @@ struct SearchView: View {
                                         Image(systemName: "xmark")
                                             .font(.system(size: 13.5))
                                             .foregroundStyle(ShyniTheme.text2)
+                                            .frame(width: 36, height: 36)
+                                            .contentShape(Rectangle())
                                     }
+                                    .accessibilityLabel("'\(recent)' 검색 기록 삭제")
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)

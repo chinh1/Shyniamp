@@ -38,16 +38,16 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
         switch self {
         case .shyniamp:
             return ThemePalette(
-                accentLight: 0xE5A00D, accentDark: 0xE5A00D,
-                accentDimLight: 0xB57E08, accentDimDark: 0xE5A00D,
-                onAccent: .black,
+                accentLight: 0x9E6900, accentDark: 0xE5A00D,
+                accentDimLight: 0x7A5100, accentDimDark: 0xF2B830,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xFFFFFF, bgDark: 0x0E0E12,
                 bgSoftLight: 0xF7F7F9, bgSoftDark: 0x17171D,
                 surfaceLight: 0xF2F2F5, surfaceDark: 0x17171D,
                 cardLight: 0xEDEDF1, cardDark: 0x1E1E26,
                 hairlineLight: 0xE2E2E8, hairlineDark: 0x26262E,
                 textLight: 0x111116, textDark: 0xF5F5F7,
-                text2Light: 0x6E6E78, text2Dark: 0x9A9AA3,
+                text2Light: 0x5E5E68, text2Dark: 0x9A9AA3,
                 tabInactiveLight: 0x4E4E58, tabInactiveDark: 0xA8A8B4,
                 popupLight: 0xEDEDF1, popupDark: 0x2B2B36,
                 popupBorderLight: 0xC6C6D0, popupBorderDark: 0x484858,
@@ -58,16 +58,16 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
             )
         case .apple:
             return ThemePalette(
-                accentLight: 0xFA2D48, accentDark: 0xFA2D48,
-                accentDimLight: 0xD61D38, accentDimDark: 0xFF4560,
-                onAccent: .white,
+                accentLight: 0xD41E3A, accentDark: 0xFA2D48,
+                accentDimLight: 0xB0162E, accentDimDark: 0xFF4F67,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xFFFFFF, bgDark: 0x000000,
                 bgSoftLight: 0xF5F5F7, bgSoftDark: 0x0C0C0E,
                 surfaceLight: 0xF2F2F7, surfaceDark: 0x141416,
                 cardLight: 0xF2F2F7, cardDark: 0x1C1C1E,
                 hairlineLight: 0xE5E5EA, hairlineDark: 0x2C2C2E,
                 textLight: 0x000000, textDark: 0xFFFFFF,
-                text2Light: 0x6C6C70, text2Dark: 0x98989F,
+                text2Light: 0x626268, text2Dark: 0x98989F,
                 tabInactiveLight: 0x52525B, tabInactiveDark: 0xAEAEB8,
                 popupLight: 0xF2F2F7, popupDark: 0x1C1C1E,
                 popupBorderLight: 0xD1D1D6, popupBorderDark: 0x3A3A3C,
@@ -78,16 +78,16 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
             )
         case .spotify:
             return ThemePalette(
-                accentLight: 0x169C46, accentDark: 0x1DB954,
-                accentDimLight: 0x117A36, accentDimDark: 0x1ED760,
-                onAccent: .black,
+                accentLight: 0x0E7C36, accentDark: 0x1DB954,
+                accentDimLight: 0x0A5E29, accentDimDark: 0x1ED760,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xFFFFFF, bgDark: 0x121212,
                 bgSoftLight: 0xF4F9F6, bgSoftDark: 0x181818,
                 surfaceLight: 0xEEF5F0, surfaceDark: 0x181818,
                 cardLight: 0xE7F0EA, cardDark: 0x242424,
                 hairlineLight: 0xD6E3DA, hairlineDark: 0x333333,
                 textLight: 0x121212, textDark: 0xFFFFFF,
-                text2Light: 0x5B665F, text2Dark: 0xB3B3B3,
+                text2Light: 0x56605A, text2Dark: 0xB3B3B3,
                 tabInactiveLight: 0x455249, tabInactiveDark: 0xA8B0AA,
                 popupLight: 0xEEF5F0, popupDark: 0x282828,
                 popupBorderLight: 0xC6D6CB, popupBorderDark: 0x444444,
@@ -98,16 +98,16 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
             )
         case .tidal:
             return ThemePalette(
-                accentLight: 0x008B99, accentDark: 0x00E5E5,
-                accentDimLight: 0x006C77, accentDimDark: 0x00FFFF,
-                onAccent: .black,
+                accentLight: 0x006F7A, accentDark: 0x00E5E5,
+                accentDimLight: 0x00545C, accentDimDark: 0x00FFFF,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xF7FAFC, bgDark: 0x000000,
                 bgSoftLight: 0xEDF4F7, bgSoftDark: 0x0A0E12,
                 surfaceLight: 0xE8F1F5, surfaceDark: 0x0F1419,
                 cardLight: 0xE1EDF2, cardDark: 0x161D24,
                 hairlineLight: 0xCBDCE3, hairlineDark: 0x24303B,
                 textLight: 0x0C141A, textDark: 0xF2F9FA,
-                text2Light: 0x566975, text2Dark: 0x8AA0AD,
+                text2Light: 0x4F616D, text2Dark: 0x8AA0AD,
                 tabInactiveLight: 0x465A66, tabInactiveDark: 0x9BB0BC,
                 popupLight: 0xE8F1F5, popupDark: 0x161D24,
                 popupBorderLight: 0xBFD3DC, popupBorderDark: 0x2D3C4A,
@@ -118,16 +118,16 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
             )
         case .youtube:
             return ThemePalette(
-                accentLight: 0xE6002C, accentDark: 0xFF0033,
-                accentDimLight: 0xB80023, accentDimDark: 0xFF335C,
-                onAccent: .white,
+                accentLight: 0xD60028, accentDark: 0xFF335C,
+                accentDimLight: 0xB00021, accentDimDark: 0xFF5C7D,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xFFFFFF, bgDark: 0x030303,
                 bgSoftLight: 0xF7F7F7, bgSoftDark: 0x0F0F0F,
                 surfaceLight: 0xF2F2F2, surfaceDark: 0x121212,
                 cardLight: 0xECECEC, cardDark: 0x212121,
                 hairlineLight: 0xE0E0E0, hairlineDark: 0x2F2F2F,
                 textLight: 0x0F0F0F, textDark: 0xFFFFFF,
-                text2Light: 0x606060, text2Dark: 0xAAAAAA,
+                text2Light: 0x5A5A5A, text2Dark: 0xAAAAAA,
                 tabInactiveLight: 0x4E4E4E, tabInactiveDark: 0xA8A8A8,
                 popupLight: 0xF2F2F2, popupDark: 0x212121,
                 popupBorderLight: 0xCFCFCF, popupBorderDark: 0x3D3D3D,
@@ -140,14 +140,14 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
             return ThemePalette(
                 accentLight: 0x7C3AED, accentDark: 0xA78BFA,
                 accentDimLight: 0x6D28D9, accentDimDark: 0xC4B5FD,
-                onAccent: .white,
+                onAccentLight: 0xFFFFFF, onAccentDark: 0x000000,
                 bgLight: 0xFAF8FF, bgDark: 0x0B0816,
                 bgSoftLight: 0xF3EEFF, bgSoftDark: 0x120E24,
                 surfaceLight: 0xEFEAFF, surfaceDark: 0x15102A,
                 cardLight: 0xE9E2FC, cardDark: 0x1F183B,
                 hairlineLight: 0xD9CEF7, hairlineDark: 0x2E2452,
                 textLight: 0x18122B, textDark: 0xF5F2FF,
-                text2Light: 0x665B85, text2Dark: 0x9F93C2,
+                text2Light: 0x5E537C, text2Dark: 0x9F93C2,
                 tabInactiveLight: 0x524870, tabInactiveDark: 0xACA0CF,
                 popupLight: 0xEFEAFF, popupDark: 0x211940,
                 popupBorderLight: 0xC8BBEB, popupBorderDark: 0x3E316E,
@@ -165,7 +165,8 @@ struct ThemePalette {
     let accentDark: UInt32
     let accentDimLight: UInt32
     let accentDimDark: UInt32
-    let onAccent: Color
+    let onAccentLight: UInt32
+    let onAccentDark: UInt32
     let bgLight: UInt32
     let bgDark: UInt32
     let bgSoftLight: UInt32
@@ -206,7 +207,10 @@ enum ShyniTheme {
         let pal = p
         return Color.adaptive(light: pal.accentLight, dark: pal.accentDark)
     }
-    static var onAccent: Color { p.onAccent }
+    static var onAccent: Color {
+        let pal = p
+        return Color.adaptive(light: pal.onAccentLight, dark: pal.onAccentDark)
+    }
     static var eqActiveBlue: Color { Color(hex: p.eqActiveHex) }
     static var vizSecondary: Color { Color(hex: p.vizSecondaryHex) }
 

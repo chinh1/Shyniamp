@@ -322,6 +322,43 @@ final class DownloadManager {
         PrefsStore.shared.bumpDataRevision()
     }
 
+    func pauseCollection(id: String) {
+        cancelledIds.insert(id)
+        queuedIds.remove(id)
+        if activeCollectionId == id {
+            activeTask?.cancel()
+            activeTask = nil
+            activeCollectionId = nil
+            activeProgress = nil
+            isWorking = false
+            pumpQueue()
+        }
+    }
+
+    func pauseAll() {
+        var ids = queuedIds
+        if let active = activeCollectionId {
+            ids.insert(active)
+        }
+        for id in ids {
+            cancelledIds.insert(id)
+        }
+        queuedIds.removeAll()
+        activeTask?.cancel()
+        activeTask = nil
+        activeCollectionId = nil
+        activeProgress = nil
+        isWorking = false
+    }
+
+    func deleteAll() {
+        let targets = visibleCollections().map(\.id)
+        pauseAll()
+        for id in targets {
+            delete(id: id)
+        }
+    }
+
     // MARK: Artist Album Grouping
 
     func artistAlbumGroups(for col: DownloadCollection) -> [DownloadAlbumGroup] {
@@ -397,6 +434,7 @@ final class DownloadManager {
         activeTask = Task {
             await runCollection(id: nextId)
             await MainActor.run {
+                guard self.activeCollectionId == nextId else { return }
                 self.activeTask = nil
                 self.isWorking = false
                 self.activeCollectionId = nil

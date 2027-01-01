@@ -56,7 +56,10 @@ struct SettingsView: View {
                         } label: {
                             Image(systemName: "pencil")
                                 .foregroundStyle(ShyniTheme.text2)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("\(srv.name) 서버 편집")
                         .buttonStyle(.plain)
                     }
                 }

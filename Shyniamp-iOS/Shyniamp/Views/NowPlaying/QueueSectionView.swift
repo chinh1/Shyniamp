@@ -146,11 +146,12 @@ struct QueueSectionView: View {
                     .frame(width: 44, height: 44)
                 if item.isRadio {
                     Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(ShyniTheme.accent)
                         .padding(3)
                         .background(Circle().fill(Color.black.opacity(0.75)))
                         .frame(width: 44, height: 44, alignment: .topLeading)
+                        .accessibilityLabel("라디오 추천곡")
                 }
                 if item.isDownloaded {
                     Image(systemName: "arrow.down.circle.fill")
@@ -158,6 +159,7 @@ struct QueueSectionView: View {
                         .foregroundStyle(ShyniTheme.accent)
                         .background(Circle().fill(Color.black.opacity(0.75)))
                         .frame(width: 44, height: 44, alignment: .bottomTrailing)
+                        .accessibilityLabel("다운로드됨")
                 }
             }
 
@@ -210,8 +212,10 @@ struct QueueSectionView: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15.5))
                     .foregroundStyle(colors.iconDim)
-                    .frame(width: 28, height: 34)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("\(item.title) 옵션")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)

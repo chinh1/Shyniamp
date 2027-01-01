@@ -39,8 +39,11 @@ struct PlaylistUrlImportSheet: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(ShyniTheme.text2)
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("주소 지우기")
                         } else if !isImporting {
                             Button("붙여넣기") {
                                 if let s = UIPasteboard.general.string {

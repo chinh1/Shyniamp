@@ -148,8 +148,10 @@ struct TrackRowView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: isAlbumRow ? 18 : 16.5, weight: .semibold))
                         .foregroundStyle(ShyniTheme.text2)
-                        .frame(width: 32, height: 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("\(track.title) 옵션")
             }
         }
         .padding(.vertical, isAlbumRow ? 11.5 : 6)
