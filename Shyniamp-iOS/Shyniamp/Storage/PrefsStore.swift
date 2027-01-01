@@ -103,6 +103,9 @@ final class PrefsStore {
     var streamCacheLimitMb: Int {
         didSet { defaults.set(streamCacheLimitMb, forKey: "stream_cache_limit_mb") }
     }
+    var progressiveStreamingEnabled: Bool {
+        didSet { defaults.set(progressiveStreamingEnabled, forKey: "progressive_streaming_enabled") }
+    }
 
     // Experimental Waveform
     var deviceWaveformEnabled: Bool {
@@ -251,6 +254,7 @@ final class PrefsStore {
         lyricsStaticMode = defaults.bool(forKey: "lyrics_static_mode")
         let storedCacheMb = defaults.object(forKey: "stream_cache_limit_mb") as? Int ?? 250
         streamCacheLimitMb = max(250, storedCacheMb)
+        progressiveStreamingEnabled = defaults.object(forKey: "progressive_streaming_enabled") as? Bool ?? true
 
         deviceWaveformEnabled = defaults.bool(forKey: "device_waveform_enabled")
         realtimeWaveformEnabled = defaults.bool(forKey: "realtime_waveform_enabled")

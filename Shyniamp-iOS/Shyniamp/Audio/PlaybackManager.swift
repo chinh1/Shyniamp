@@ -595,13 +595,14 @@ final class PlaybackManager {
                     return
                 }
 
-                // Fetch format info in parallel for extension hint + quality badge
+                // Fetch format info in parallel for extension/MIME hint + quality badge
                 async let formatTask = ShyniApi.shared.fetchMediaFormat(ref: ref, itemId: item.itemId)
 
+                let requestedStartMs: Int64 = self.trackStartBitrate > 0 ? seekMs : 0
                 let resolved = try await ShyniApi.shared.resolveStream(
                     ref: ref,
                     itemId: item.itemId,
-                    startMs: 0,
+                    startMs: requestedStartMs,
                     bitrateOverride: self.trackStartBitrate
                 )
                 let headers = try await ShyniApi.shared.streamHeaders(for: ref)
@@ -621,56 +622,63 @@ final class PlaybackManager {
 
                 await MainActor.run {
                     self.resolvedStream = resolved
+                    self.streamSeekOffsetMs = requestedStartMs
                 }
 
                 guard let streamURL = URL(string: resolved.url) else {
                     throw ApiException("스트림 주소가 올바르지 않습니다.")
                 }
 
-                var req = URLRequest(url: streamURL)
-                req.timeoutInterval = 45
-                headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-
-                let (tmpURL, resp) = try await ShyniApi.shared.streamDownloadSession().download(for: req)
-                if Task.isCancelled {
-                    try? FileManager.default.removeItem(at: tmpURL)
+                // Fast-start progressive streaming (zero full-file wait, zero duplicate download of active track).
+                // Skips fast-start when EQ is enabled so live 9-band EQ always works seamlessly;
+                // automatically falls back to cache-backed AVAudioEngine if AVURLAsset fails on any codec/URL.
+                let useFastStream = PrefsStore.shared.progressiveStreamingEnabled && !EqController.shared.enabled
+                if useFastStream && !Task.isCancelled {
+                    let mimeHint = Self.mimeTypeHint(forCodec: parts?.codec ?? item.codec, isTranscode: self.trackStartBitrate > 0)
+                    let fallbackSeekMs: Int64 = self.trackStartBitrate > 0 ? 0 : self.positionMs
+                    await MainActor.run {
+                        guard !Task.isCancelled && self.currentItem?.uid == item.uid else { return }
+                        self.isUsingLocalEngine = false
+                        self.startAVPlayer(
+                            urlString: streamURL.absoluteString,
+                            headers: headers,
+                            seekMs: self.trackStartBitrate > 0 ? 0 : seekMs,
+                            autoPlay: autoPlay,
+                            item: item,
+                            mimeTypeHint: mimeHint,
+                            prefetchOnReady: true,
+                            fallbackOnFailure: { [weak self] in
+                                guard let self, self.currentItem?.uid == item.uid else { return }
+                                self.stopAllPlayers()
+                                self.isBuffering = true
+                                self.bufferStartedAt = Date().timeIntervalSince1970
+                                self.errorMessage = nil
+                                self.loadTask = Task {
+                                    await self.downloadAndPlayCached(
+                                        item: item,
+                                        resolved: resolved,
+                                        headers: headers,
+                                        parts: parts,
+                                        cacheKey: cacheKey,
+                                        seekMs: fallbackSeekMs,
+                                        autoPlay: autoPlay
+                                    )
+                                }
+                            }
+                        )
+                    }
                     return
                 }
-                guard let http = resp as? HTTPURLResponse else {
-                    try? FileManager.default.removeItem(at: tmpURL)
-                    throw ApiException("스트림 응답이 올바르지 않습니다.")
-                }
-                guard (200..<300).contains(http.statusCode) else {
-                    let bodyPreview = (try? Data(contentsOf: tmpURL)).flatMap { String(data: $0.prefix(240), encoding: .utf8) } ?? ""
-                    try? FileManager.default.removeItem(at: tmpURL)
-                    CrashLog.record("Stream HTTP \(http.statusCode)", detail: "\(streamURL.path)\n\(bodyPreview)")
-                    throw ApiException("스트림 요청 실패 (HTTP \(http.statusCode))", statusCode: http.statusCode)
-                }
 
-                let ext = Self.streamExtension(
-                    response: http,
-                    fallbackCodec: self.trackStartBitrate > 0 ? "MP3" : (parts?.codec ?? item.codec)
+                await self.downloadAndPlayCached(
+                    item: item,
+                    resolved: resolved,
+                    headers: headers,
+                    parts: parts,
+                    cacheKey: cacheKey,
+                    seekMs: seekMs,
+                    autoPlay: autoPlay
                 )
-                let destURL = Self.streamCacheDir().appendingPathComponent("\(cacheKey).\(ext)")
-                try? FileManager.default.removeItem(at: destURL)
-                try FileManager.default.moveItem(at: tmpURL, to: destURL)
-
-                let fileSize = (try? FileManager.default.attributesOfItem(atPath: destURL.path)[.size] as? Int64) ?? 0
-                if fileSize < 256 {
-                    try? FileManager.default.removeItem(at: destURL)
-                    CrashLog.record("Stream empty file", detail: "\(streamURL.path) size=\(fileSize) type=\(http.value(forHTTPHeaderField: "Content-Type") ?? "-")")
-                    throw ApiException("오디오 데이터가 비어 있습니다.")
-                }
-
-                Self.pruneStreamCache()
-                if Task.isCancelled { return }
-
-                await MainActor.run {
-                    if !Task.isCancelled && self.currentItem?.uid == item.uid {
-                        self.playDownloadedOrCached(url: destURL, item: item, seekMs: seekMs, autoPlay: autoPlay)
-                        self.reportTrackStarted()
-                    }
-                }
             } catch {
                 if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled { return }
                 let ns = error as NSError
@@ -683,6 +691,79 @@ final class PlaybackManager {
                     if AppErrors.isNetworkError(error) && autoPlay {
                         self.scheduleNetworkResume()
                     }
+                }
+            }
+        }
+    }
+
+    private func downloadAndPlayCached(
+        item: QueueItem,
+        resolved: ResolvedStream,
+        headers: [String: String],
+        parts: FormatParts?,
+        cacheKey: String,
+        seekMs: Int64,
+        autoPlay: Bool
+    ) async {
+        do {
+            guard let streamURL = URL(string: resolved.url) else {
+                throw ApiException("스트림 주소가 올바르지 않습니다.")
+            }
+            var req = URLRequest(url: streamURL)
+            req.timeoutInterval = 45
+            headers.forEach { req.setValue($1, forHTTPHeaderField: $0) }
+
+            let (tmpURL, resp) = try await ShyniApi.shared.streamDownloadSession().download(for: req)
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: tmpURL)
+                return
+            }
+            guard let http = resp as? HTTPURLResponse else {
+                try? FileManager.default.removeItem(at: tmpURL)
+                throw ApiException("스트림 응답이 올바르지 않습니다.")
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                let bodyPreview = (try? Data(contentsOf: tmpURL)).flatMap { String(data: $0.prefix(240), encoding: .utf8) } ?? ""
+                try? FileManager.default.removeItem(at: tmpURL)
+                CrashLog.record("Stream HTTP \(http.statusCode)", detail: "\(streamURL.path)\n\(bodyPreview)")
+                throw ApiException("스트림 요청 실패 (HTTP \(http.statusCode))", statusCode: http.statusCode)
+            }
+
+            let ext = Self.streamExtension(
+                response: http,
+                fallbackCodec: self.trackStartBitrate > 0 ? "MP3" : (parts?.codec ?? item.codec)
+            )
+            let destURL = Self.streamCacheDir().appendingPathComponent("\(cacheKey).\(ext)")
+            try? FileManager.default.removeItem(at: destURL)
+            try FileManager.default.moveItem(at: tmpURL, to: destURL)
+
+            let fileSize = (try? FileManager.default.attributesOfItem(atPath: destURL.path)[.size] as? Int64) ?? 0
+            if fileSize < 256 {
+                try? FileManager.default.removeItem(at: destURL)
+                CrashLog.record("Stream empty file", detail: "\(streamURL.path) size=\(fileSize) type=\(http.value(forHTTPHeaderField: "Content-Type") ?? "-")")
+                throw ApiException("오디오 데이터가 비어 있습니다.")
+            }
+
+            Self.pruneStreamCache()
+            if Task.isCancelled { return }
+
+            await MainActor.run {
+                if !Task.isCancelled && self.currentItem?.uid == item.uid {
+                    self.playDownloadedOrCached(url: destURL, item: item, seekMs: seekMs, autoPlay: autoPlay)
+                    self.reportTrackStarted()
+                }
+            }
+        } catch {
+            if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled { return }
+            let ns = error as NSError
+            CrashLog.record("Playback error", detail: "\(ns.domain) (\(ns.code)): \(ns.localizedDescription)")
+            await MainActor.run {
+                self.isBuffering = false
+                self.isPlaying = false
+                self.bufferStartedAt = nil
+                self.errorMessage = AppErrors.friendly(error) + "\n(눌러서 다시 시도)"
+                if AppErrors.isNetworkError(error) && autoPlay {
+                    self.scheduleNetworkResume()
                 }
             }
         }
@@ -880,6 +961,24 @@ final class PlaybackManager {
         return guessed == "audio" ? "mp3" : guessed
     }
 
+    private static func mimeTypeHint(forCodec codec: String?, isTranscode: Bool) -> String? {
+        if isTranscode { return nil }
+        guard let raw = codec?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
+            return nil
+        }
+        switch raw {
+        case "flac": return "audio/flac"
+        case "mp3", "mpeg": return "audio/mpeg"
+        case "alac", "m4a", "mp4": return "audio/mp4"
+        case "aac": return "audio/aac"
+        case "wav", "wave", "pcm": return "audio/wav"
+        case "aiff", "aif": return "audio/aiff"
+        case "ogg", "vorbis": return "audio/ogg"
+        case "opus": return "audio/opus"
+        default: return nil
+        }
+    }
+
     static func pruneStreamCache() {
         let limitMb = max(250, PrefsStore.shared.streamCacheLimitMb)
         let maxBytes: Int64 = Int64(limitMb) * 1024 * 1024
@@ -1003,22 +1102,39 @@ final class PlaybackManager {
         }
     }
 
-    private func startAVPlayer(urlString: String, headers: [String: String], seekMs: Int64, autoPlay: Bool, item: QueueItem) {
+    private func startAVPlayer(
+        urlString: String,
+        headers: [String: String],
+        seekMs: Int64,
+        autoPlay: Bool,
+        item: QueueItem,
+        mimeTypeHint: String? = nil,
+        prefetchOnReady: Bool = false,
+        fallbackOnFailure: (() -> Void)? = nil
+    ) {
         guard let url = URL(string: urlString) else {
             errorMessage = "스트림 주소가 올바르지 않습니다."
             isBuffering = false
             return
         }
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        var assetOptions: [String: Any] = [:]
+        if !headers.isEmpty {
+            assetOptions["AVURLAssetHTTPHeaderFieldsKey"] = headers
+        }
+        if let mimeTypeHint, !mimeTypeHint.isEmpty {
+            assetOptions["AVURLAssetOverrideMIMETypeKey"] = mimeTypeHint
+        }
+        let asset = AVURLAsset(url: url, options: assetOptions.isEmpty ? nil : assetOptions)
         let playerItem = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: playerItem)
         player.allowsExternalPlayback = true
         player.automaticallyWaitsToMinimizeStalling = true
         avPlayer = player
 
+        var didTriggerFallback = false
         avStatusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] pi, _ in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.avPlayer === player, self.currentItem?.uid == item.uid else { return }
                 switch pi.status {
                 case .readyToPlay:
                     self.isBuffering = false
@@ -1030,11 +1146,20 @@ final class PlaybackManager {
                     }
                     self.updateNowPlayingInfo()
                     self.reportTrackStarted()
+                    if prefetchOnReady {
+                        self.scheduleNextTrackPrefetch()
+                    }
                 case .failed:
+                    let err = pi.error ?? ApiException("재생 중 오류가 발생했습니다.")
+                    if let fallbackOnFailure, !didTriggerFallback {
+                        didTriggerFallback = true
+                        CrashLog.record("FastStream fallback", detail: "\(url.path) mime=\(mimeTypeHint ?? "-") err=\(err.localizedDescription)")
+                        fallbackOnFailure()
+                        return
+                    }
                     self.isBuffering = false
                     self.isPlaying = false
                     self.bufferStartedAt = nil
-                    let err = pi.error ?? ApiException("재생 중 오류가 발생했습니다.")
                     self.errorMessage = AppErrors.friendly(err) + "\n(눌러서 다시 시도)"
                     if AppErrors.isNetworkError(err) {
                         self.scheduleNetworkResume()
@@ -1050,11 +1175,12 @@ final class PlaybackManager {
             object: playerItem,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
+            guard let self, self.avPlayer === player, self.currentItem?.uid == item.uid else { return }
             self.reportProgress(state: "completed", force: true)
             self.next(manual: false)
         }
 
+        try? AVAudioSession.sharedInstance().setActive(true)
         if seekMs > 0 && trackStartBitrate == 0 {
             let cm = CMTime(seconds: Double(seekMs) / 1000.0, preferredTimescale: 1000)
             player.seek(to: cm)
@@ -1094,6 +1220,9 @@ final class PlaybackManager {
         if isBuffering, let started = bufferStartedAt, Date().timeIntervalSince1970 - started > Self.bufferTimeoutSec {
             loadTask?.cancel()
             loadTask = nil
+            if !isUsingLocalEngine {
+                stopAllPlayers()
+            }
             isBuffering = false
             isPlaying = false
             bufferStartedAt = nil
@@ -1114,7 +1243,10 @@ final class PlaybackManager {
                 positionMs = durationMs > 0 ? min(durationMs, max(0, corrected)) : max(0, corrected)
             }
             if player.timeControlStatus == .waitingToPlayAtSpecifiedRate && isPlaying {
-                isBuffering = true
+                if !isBuffering {
+                    isBuffering = true
+                    bufferStartedAt = Date().timeIntervalSince1970
+                }
             } else if player.timeControlStatus == .playing {
                 isBuffering = false
                 bufferStartedAt = nil

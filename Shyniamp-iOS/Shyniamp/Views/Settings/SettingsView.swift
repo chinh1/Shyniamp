@@ -227,6 +227,9 @@ struct SettingsView: View {
 
             // 8.6. 스트림 캐시 관리
             Section {
+                Toggle("즉시 스트리밍 (빠른 시작)", isOn: $prefs.progressiveStreamingEnabled)
+                    .tint(ShyniTheme.accent)
+
                 HStack {
                     Text("현재 사용량")
                     Spacer()
@@ -264,7 +267,7 @@ struct SettingsView: View {
             } header: {
                 Label("스트림 캐시", systemImage: "internaldrive")
             } footer: {
-                Text("한 번 재생한 곡과 미리 받아둔 다음 곡을 임시 보관합니다. 용량이 가득 차면 오래된 곡부터 자동 삭제됩니다.")
+                Text("즉시 스트리밍을 켜면 캐시에 없는 곡도 앞부분부터 바로 재생합니다(EQ가 켜져 있거나 이미 캐시된 곡·미리 받아둔 다음 곡은 AVAudioEngine으로 재생). 문제가 있으면 끄고 기존 방식으로 바로 되돌릴 수 있습니다.")
                     .font(.system(size: 13))
             }
 
